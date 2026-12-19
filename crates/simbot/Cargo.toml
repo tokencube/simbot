@@ -1,0 +1,24 @@
+[package]
+name = "simbot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Check gate-drive PWM captures from a logic analyzer: shoot-through, brake idle and deadband, with the first violating edge. Single zero-dependency binary."
+keywords = ["pwm", "deadtime", "vcd", "motor-control", "cli"]
+categories = ["command-line-utilities", "embedded", "science::robotics"]
+readme = "README.md"
+include = ["src/**", "assets/**", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "Cargo.toml"]
+
+[lib]
+name = "simbot_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "simbot"
+path = "src/main.rs"
+
+[dependencies]
+simbot-core = { version = "0.1.0", path = "../simbot-core" }

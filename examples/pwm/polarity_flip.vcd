@@ -1,0 +1,56 @@
+$comment synthetic capture: half bridge U, low-side driven active-high while spec says active-low; generated, not a bench measurement $end
+$timescale 1ns $end
+$scope module bridge $end
+$var wire 1 ! UH $end
+$var wire 1 " UL $end
+$var wire 1 # BKIN $end
+$var wire 1 $ MOE $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+0!
+1"
+1#
+1$
+$end
+#1000
+0"
+#1750
+1!
+#10000
+0!
+#10750
+1"
+#21000
+0"
+#21750
+1!
+#30000
+0!
+#30750
+1"
+#41000
+0"
+#41750
+1!
+#50000
+0!
+#50750
+1"
+#61000
+0"
+#61750
+1!
+#70000
+0!
+#70750
+1"
+#81000
+0"
+#81750
+1!
+#90000
+0!
+#90750
+1"

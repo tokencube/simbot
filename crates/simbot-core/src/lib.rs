@@ -1,0 +1,50 @@
+//! `simbot-core`: zero-dependency `#![no_std]` checks for physical hardware.
+//!
+//! The headline check is [`analyze_pio_gate_capture`]: given gate-drive edges from a
+//! logic analyzer or PIO sampler, it reports shoot-through, unsafe brake idle and
+//! deadband below a required minimum, with the tick of the first violating edge.
+//! Its decision step [`decide_probe_facts`] is cross-checked row by row against
+//! vectors exported from `formal/pio_probe/PioProbe.lean`.
+//!
+//! Software checks never replace bench measurement (`physical_acceptance: not_evaluated`).
+
+#![cfg_attr(not(feature = "std"), no_std)]
+#![forbid(unsafe_code)]
+
+mod benevolent_io;
+mod ota_gate;
+mod pio_probe;
+mod trust_vault;
+mod vd_v1;
+
+pub use benevolent_io::{
+    BoardClass, MON_BKIN, MON_HALL, MON_IBUS, MON_ID_READ, MON_IMU_INT, MON_IPH, MON_TJ,
+    MON_VBUS, PortNegotiationInput, PortPowerVerdict, ROLE_CAN_FD, ROLE_DUAL_IMU,
+    ROLE_HW_BKIN_PRESENT, ROLE_LOW_SIDE_INVERTING, ROLE_POWER_SINK, ROLE_POWER_SRC,
+    ROLE_SHUNT_INDEPENDENT, ROLE_UART_DEBUG, SIMBOT_LINK_DESC_LEN, SIMBOT_LINK_MAGIC,
+    SIMBOT_LINK_SCHEMA_V1, SimbotLinkDescriptorV1, SimbotLinkError, TAIL_BOOT_LOCKED,
+    TAIL_READ_ONLY, decode_simbot_link_v1, encode_simbot_link_v1, evaluate_port_power_gate,
+};
+pub use ota_gate::{
+    DEFAULT_TRIAL_BOOT_TIMEOUT_MS, DeviceOtaPrecheckState, ESP32_C5_MIN_FLASH_MV,
+    FlashPartitionLayout, FlashRegion, LayoutError, ManifestError, OTA_FLAG_DUAL_BANK_AB_REQUIRED,
+    OTA_FLAG_PRESERVE_NVS_CONFIG, OTA_FLAG_REQUIRES_MOTOR_SAFE_LOCK, OtaPrecheckVerdict,
+    OtaPrecheckVeto, OtaSlot, OtaTargetProfile, SIMBOT_OTA_MANIFEST_MAGIC,
+    SIMBOT_OTA_MANIFEST_V1_LEN, SIMBOT_OTA_MANIFEST_VERSION, STM32_FOC_MIN_FLASH_MV,
+    SimbotOtaManifestV1, TrialBootCheckInput, TrialBootFault, TrialBootVerdict, crc32_ieee,
+    decode_manifest_v1, encode_manifest_v1, evaluate_ota_pre_flash_gate, evaluate_trial_boot,
+};
+pub use pio_probe::{
+    LowSidePolarity, PIN_BKIN_OK, PIN_MOE_EN, PIN_UH, PIN_UL, PIN_VH, PIN_VL, PIN_WH, PIN_WL,
+    PioEdgeSample, PioProbeReport, PioProbeVerdict, ProbeDecision, analyze_pio_gate_capture,
+    decide_probe_facts, synthesize_single_phase_capture,
+};
+pub use trust_vault::{
+    AGENT_AGY, AGENT_CLAUDE, AGENT_CODEX, AGENT_OTHER, AGENT_UNKNOWN, DecryptRequest,
+    DecryptVerdict, DualAgentReceipt, DualTrustVerdict, EnvelopeMeta, TrustRole, UploadVerdict,
+    evaluate_decrypt_gate, evaluate_dual_trust_gate, evaluate_upload_gate, parse_agent_kind,
+};
+pub use vd_v1::{
+    VD_V1_MAGIC, VD_V1_VERSION, VdV1Error, VdV1Sketch, crc8_atm, decode_vd_v1_sketch,
+    encode_vd_v1_sketch, parse_hex_into,
+};

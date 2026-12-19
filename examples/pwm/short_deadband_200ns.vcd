@@ -1,0 +1,56 @@
+$comment synthetic capture: half bridge U, 200 ns deadband; generated, not a bench measurement $end
+$timescale 1ns $end
+$scope module bridge $end
+$var wire 1 ! UH $end
+$var wire 1 " UL $end
+$var wire 1 # BKIN $end
+$var wire 1 $ MOE $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+0!
+0"
+1#
+1$
+$end
+#1000
+1"
+#1200
+1!
+#10000
+0!
+#10200
+0"
+#21000
+1"
+#21200
+1!
+#30000
+0!
+#30200
+0"
+#41000
+1"
+#41200
+1!
+#50000
+0!
+#50200
+0"
+#61000
+1"
+#61200
+1!
+#70000
+0!
+#70200
+0"
+#81000
+1"
+#81200
+1!
+#90000
+0!
+#90200
+0"

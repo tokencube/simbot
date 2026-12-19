@@ -1,0 +1,19 @@
+//! Library behind the `simbot` binary. Only [`dispatch`], [`COMMANDS`] and [`pwm`] are meant for
+//! reuse; the other modules are internal and may change without notice.
+
+#![forbid(unsafe_code)]
+
+pub mod commands;
+#[doc(hidden)]
+pub mod json_mini;
+#[doc(hidden)]
+pub mod net;
+pub mod pwm;
+#[doc(hidden)]
+pub mod sha256;
+#[doc(hidden)]
+pub mod trust;
+#[doc(hidden)]
+pub mod ui;
+
+pub use commands::{COMMANDS, Cmd, dispatch, render_ai_help, render_commands_json};

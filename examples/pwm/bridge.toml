@@ -1,0 +1,10 @@
+# Half bridge, phase U only. Low-side gate is active-low (pin 0 = on), as on many
+# STM32 TIM1 setups with inverted complementary outputs.
+low_side_polarity = "active_low"
+min_deadband_ns = 500
+
+[pins]
+uh = "UH"
+ul = "UL"
+bkin_ok = "BKIN"
+moe_en = "MOE"

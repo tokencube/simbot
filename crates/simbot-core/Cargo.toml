@@ -1,0 +1,17 @@
+[package]
+name = "simbot-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Zero-dependency no_std checks for gate PWM captures (deadband, shoot-through, brake idle), plus small wire codecs and OTA/power policy gates."
+keywords = ["pwm", "deadtime", "motor-control", "no-std", "embedded"]
+categories = ["embedded", "no-std", "hardware-support"]
+readme = "README.md"
+include = ["src/**", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "Cargo.toml"]
+
+[features]
+default = ["std"]
+std = []

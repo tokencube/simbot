@@ -1,0 +1,12 @@
+# simbot
+
+Checks gate-drive PWM captures (VCD from a logic analyzer) for shoot-through, unsafe brake idle and
+short deadband, and reports the first violating edge. MIT OR Apache-2.0.
+
+- `simbot pwm-check <capture.vcd> --spec <bridge.toml>`: exit 0 pass, 1 violation or undecidable, 2 bad input
+- `simbot commands --json`: every command this binary has (generated from the dispatch table)
+- `simbot --ai-help`: the same table as text
+- Spec format and example captures: `README.md`, `examples/pwm/`
+- Decision rule cross-checked against Lean 4: `formal/pio_probe/PioProbe.lean`, `spec/vectors/pio_probe_decide_v1.csv`
+
+Results are a pre-power check on recorded signals (`physical_acceptance: not_evaluated`).

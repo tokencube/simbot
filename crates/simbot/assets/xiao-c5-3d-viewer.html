@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simbot · XIAO ESP32-C5 数字孪生（2D / 3D · 板云如实对账）</title>
+<style>
+:root{
+  --bg:#f6f2ea;--panel:#fffdf8;--panel2:#f2ece0;--line:#d8cfc0;
+  --fg:#1e2329;--muted:#636a71;--accent:#235789;--gold:#c6922d;
+  --ok:#1d7a4f;--warn:#a65c14;--err:#b42318;--unk:#5b6570;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;padding:16px 14px 44px}
+header{max-width:1040px;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+h1{font-size:19px;margin:0;letter-spacing:-.01em}
+.sub{font-size:12px;color:var(--muted);margin-top:3px}
+.toolbar{display:flex;gap:6px;flex-wrap:wrap}
+button{padding:6px 11px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);cursor:pointer;font-size:12px;font-weight:600}
+button:hover{border-color:var(--accent)}
+button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.layout{max-width:1040px;margin:0 auto;display:grid;grid-template-columns:1.22fr 1fr;gap:14px;align-items:start}
+@media(max-width:820px){.layout{grid-template-columns:1fr}}
+.stage-wrap{background:linear-gradient(160deg,#ece4d6,#e4dac9);border:1px solid var(--line);border-radius:16px;padding:12px;position:relative;overflow:hidden}
+.stage{height:430px;perspective:1100px;display:flex;align-items:center;justify-content:center;cursor:grab;user-select:none;touch-action:none;position:relative}
+.stage:active{cursor:grabbing}
+.stage-badge{position:absolute;top:10px;left:12px;display:flex;gap:6px;flex-wrap:wrap;z-index:5}
+.pill{padding:3px 8px;border-radius:999px;font:600 11px ui-monospace,monospace;border:1px solid var(--line);background:rgba(255,253,248,.92);color:var(--fg)}
+.pill.ok{color:var(--ok);border-color:#9ed4b8;background:#eefaf3}
+.pill.warn{color:var(--warn);border-color:#e5c39b;background:#fff7ec}
+.pill.err{color:var(--err);border-color:#efb4ae;background:#fef1ef}
+.pill.sim{color:var(--accent);border-color:#abc4dc;background:#eff5fb}
+.hint{position:absolute;bottom:8px;left:12px;right:12px;display:flex;justify-content:space-between;font-size:11px;color:var(--muted);pointer-events:none;gap:8px;flex-wrap:wrap}
+
+/* 21 × 17.8 mm 真实比例放大（1mm ≈ 12.6px -> 224 × 265 px，含两侧半孔焊盘） */
+.board{width:224px;height:265px;position:relative;transform-style:preserve-3d;transform:rotateX(22deg) rotateY(-24deg);transition:transform .25s ease}
+.board.dragging{transition:none}
+.face{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;border:2px solid #2b2e33;box-shadow:0 26px 56px rgba(24,20,16,.38)}
+.front{background:radial-gradient(circle at 25% 20%,#24282e,#14161a 68%);transform:translateZ(6px);transform-style:preserve-3d}
+.back{background:radial-gradient(circle at 70% 25%,#23272d,#131519 70%);transform:rotateY(180deg) translateZ(6px);padding:20px 18px;display:flex;flex-direction:column;justify-content:space-between;color:#d6d9df}
+.edge-strip{position:absolute;top:14px;bottom:14px;width:12px;background:linear-gradient(180deg,#52565e,#2c2f36);transform-origin:center}
+.edge-l{left:-6px;transform:rotateY(-90deg)}
+.edge-r{right:-6px;transform:rotateY(90deg)}
+
+/* USB-C 金属壳（顶部居中伸出） */
+.usb{position:absolute;top:-22px;left:50%;transform:translateX(-50%) translateZ(18px);z-index:6;width:86px;height:42px;border-radius:7px 7px 5px 5px;background:linear-gradient(180deg,#f1f3f5 0%,#b8bec6 35%,#7c838d 72%,#cfd4da 100%);border:1px solid #6b7280;display:flex;align-items:center;justify-content:center;font:700 10px ui-monospace,monospace;color:#1f2428;box-shadow:0 8px 16px rgba(0,0,0,.38)}
+.usb::after{content:"";position:absolute;bottom:4px;left:14px;right:14px;height:3px;border-radius:2px;background:#3e444c;opacity:.5}
+
+/* 按键与双 LED（实物丝印 L=绿 GPIO27、C=红 充电、RST=CHIP_EN、BOOT=GPIO28） */
+.tbtn{position:absolute;top:34px;width:30px;height:20px;border-radius:4px;background:linear-gradient(180deg,#f8fafc,#cbd5e1);border:1px solid #475569;transform:translateZ(12px);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 7.5px ui-monospace,monospace;color:#0f172a;box-shadow:0 3px 0 #334155,0 5px 10px rgba(0,0,0,.35);transition:transform .08s,box-shadow .08s}
+.tbtn:hover{border-color:var(--gold)}
+.tbtn.pressed,.tbtn:active{transform:translateZ(9px);box-shadow:0 1px 0 #334155}
+.rst{left:24px}.boot{right:24px}
+.led-wrap{position:absolute;top:36px;left:50%;transform:translateX(-50%) translateZ(11px);display:flex;gap:14px;align-items:center}
+.led-col{display:flex;flex-direction:column;align-items:center;gap:2px;font:700 7px ui-monospace,monospace;color:#cbd5e1}
+.led{width:9px;height:9px;border-radius:50%;border:1px solid #475569;transition:all .18s}
+.led-l{background:#1c3a2a}
+.led-l.on{background:#34d399;box-shadow:0 0 10px #34d399,0 0 18px rgba(52,211,153,.7)}
+.led-c{background:#472020}
+.led-c.on{background:#f87171;box-shadow:0 0 10px #f87171}
+
+/* ESP32-C5 金属屏蔽罩 */
+.shield{position:absolute;top:72px;left:50%;transform:translateX(-50%) translateZ(14px);width:132px;height:126px;border-radius:7px;background:linear-gradient(140deg,#dfe3e8 0%,#9aa1aa 48%,#6d747e 100%);border:1px solid #e5e7eb;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#111827;box-shadow:0 10px 22px rgba(0,0,0,.42)}
+.shield b{font-size:13px;letter-spacing:.04em}
+.shield .et{font:600 8.5px/1.45 ui-monospace,monospace;margin-top:4px;color:#1f2937}
+.shield .chip-id{margin-top:6px;font:700 8px ui-monospace,monospace;padding:2px 6px;border-radius:4px;background:rgba(15,23,42,.12)}
+
+/* U.FL / IPEX 双频天线座（底部） */
+.ufl{position:absolute;bottom:14px;left:50%;transform:translateX(-50%) translateZ(12px);width:32px;height:32px;border-radius:50%;background:radial-gradient(circle,#b8860b 0 22%,#e5e7eb 24% 48%,#c6922d 52% 76%,#7c5d19 100%);border:2px solid #f5d27a;box-shadow:0 4px 10px rgba(0,0,0,.45)}
+.ufl-lbl{position:absolute;bottom:16px;right:20px;transform:translateZ(9px);font:700 7.5px ui-monospace,monospace;color:#f5d27a;text-align:right;line-height:1.25}
+.silk-ver{position:absolute;bottom:16px;left:20px;transform:translateZ(9px);font:700 7.5px ui-monospace,monospace;color:#d1d5db;line-height:1.25}
+
+/* 沉金半孔焊盘（Castellated ENIG Gold Pads） */
+.pad{position:absolute;width:36px;height:18px;border-radius:5px;background:linear-gradient(180deg,#f5d681,#c6922d);border:1.5px solid #8a6417;transform:translateZ(8px);z-index:8;cursor:pointer;display:flex;align-items:center;justify-content:center;font:800 9px ui-monospace,monospace;color:#1c1608;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .12s,box-shadow .12s}
+.pad:hover,.pad.sel{transform:translateZ(16px) scale(1.1);box-shadow:0 0 0 2px #fff,0 0 14px var(--accent)}
+.pad.lck{background:linear-gradient(180deg,#fcd34d,#d97706);border-color:#92400e}
+.pad.pwr5{background:linear-gradient(180deg,#fca5a5,#dc2626);border-color:#7f1d1d;color:#fff}
+.pad.pwr3{background:linear-gradient(180deg,#7dd3fc,#0284c7);border-color:#0c4a6e;color:#fff}
+.pad.gnd{background:linear-gradient(180deg,#cbd5e1,#64748b);border-color:#334155;color:#fff}
+
+/* 背面焊盘与丝印 */
+.back-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.bpad{border:1.5px solid #c6922d;border-radius:6px;padding:6px;text-align:center;font:700 9px ui-monospace,monospace;color:#f5d681;background:rgba(198,146,45,.12)}
+.back-note{border:1px dashed #64748b;border-radius:8px;padding:8px;font:500 9.5px/1.45 ui-monospace,monospace;color:#cbd5e1}
+
+/* 右侧信息与板云对账 */
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:13px 14px}
+.card h2{font-size:12.5px;margin:0 0 9px;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+.kv-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.kv{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+.kv b{display:block;font-size:10.5px;color:var(--muted)}
+.kv span{font-size:12.5px;font-weight:600;word-break:break-word}
+.kv.wide{grid-column:1 / -1}
+.vbtn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.vbtn-log{margin-top:8px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:500 11.5px/1.45 ui-monospace,monospace;color:var(--fg);min-height:44px;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;font-size:11px;table-layout:fixed}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th:first-child{width:31%}
+th:nth-child(4){width:16%}
+th{color:var(--muted);font-weight:600;font-size:11px}
+.st-matched{color:var(--ok);font-weight:700}
+.st-drift{color:var(--err);font-weight:700}
+.st-unknown{color:var(--unk);font-weight:700}
+.warnbox{margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid #efb4ae;background:#fef1ef;color:var(--err);font-size:11.8px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Seeed XIAO ESP32-C5 · 2D / 3D 数字孪生与板云对账</h1>
+    <div class="sub">实物规格 21 × 17.8 mm · 沉金半孔 · 双 LED（L 绿 GPIO27 / C 红）· U.FL 双频天线座 · 零外部 CDN</div>
+  </div>
+  <div class="toolbar">
+    <button id="btn3d" class="active" onclick="setView('3d')">3D 透视</button>
+    <button id="btnTop" onclick="setView('top')">2D 正面</button>
+    <button id="btnBack" onclick="setView('back')">2D 背面</button>
+    <button onclick="setView('iso')">斜俯视</button>
+    <button onclick="loadDrift()">刷新板云对账</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="stage-wrap">
+    <div class="stage-badge">
+      <span id="badgeSrc" class="pill sim">MODE: 离线孪生</span>
+      <span id="badgeDrift" class="pill warn">板云状态: 待读取</span>
+    </div>
+    <div class="stage" id="stage">
+      <div class="board" id="board">
+        <div class="edge-strip edge-l"></div>
+        <div class="edge-strip edge-r"></div>
+        <div class="face front">
+          <div class="usb">USB-C 5V</div>
+          <button type="button" class="tbtn rst" id="vRst" title="单击重启仿真 / 双击触发双按 RESET 救生回退 AP">RST</button>
+          <div class="led-wrap">
+            <div class="led-col"><div class="led led-c on" id="ledC"></div><span>C</span></div>
+            <div class="led-col"><div class="led led-l on" id="ledL"></div><span>L</span></div>
+          </div>
+          <button type="button" class="tbtn boot" id="vBoot" title="短按翻屏仿真 / 按住 >= 4.5s 触发救生回退 wifi_portal">BOOT</button>
+          <div class="shield">
+            <b>ESP32-C5</b>
+            <div class="et">240 MHz RISC-V<br>Wi-Fi 6 · BLE 5.0<br>802.15.4 · TWAI v2</div>
+            <div class="chip-id" id="chipTag">HR8 · 8M+8M</div>
+          </div>
+          <div class="silk-ver">XIAO-C5<br>21×17.8mm</div>
+          <div class="ufl" title="U.FL / IPEX 外接 2.4G/5G 双频天线座"></div>
+          <div class="ufl-lbl">U.FL<br>2.4/5G</div>
+        </div>
+        <div class="face back">
+          <div>
+            <b style="color:#f5d681">背面电源与测试焊盘</b>
+            <div class="back-grid">
+              <div class="bpad">BAT+<br>3.7V LiPo</div>
+              <div class="bpad">BAT-<br>GND</div>
+              <div class="bpad">BAT_ADC<br>GPIO6</div>
+              <div class="bpad">BAT_EN<br>GPIO26</div>
+            </div>
+          </div>
+          <div class="back-note" id="backSpec">
+            SLNK 64B · rev 0x0501<br>
+            PSRAM 8 MB 四区硬隔离：<br>
+            1M 黑匣子 / 2M 脚本 A·B<br>
+            2M 孪生影子 / 3M 云缓存<br>
+            充电芯片提示：空载浮压须门禁拦截
+          </div>
+          <div style="font-size:10px;color:#94a3b8">善就是真：缺测即 unknown，绝不伪造绿灯</div>
+        </div>
+      </div>
+      <div class="hint">
+        <span>拖动旋转 3D · 点击金焊盘看电气与复用 · 点击板载 RST / BOOT 做按键仿真</span>
+        <span id="oledWireHint">D4/D5：OLED 0x3C I²C</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h2><span>虚拟按键（仅仿真演练，不盲触实板）</span><span class="pill sim">SIM</span></h2>
+      <div class="vbtn-row">
+        <button type="button" onclick="simReset(1)">单击 RST（重启）</button>
+        <button type="button" onclick="simReset(2)">双击 RST（救生回 AP）</button>
+        <button type="button" onclick="simBootHold(500)">短按 BOOT（切屏）</button>
+        <button type="button" onclick="simBootHold(4800)">长按 BOOT 4.8s（清配网回退）</button>
+      </div>
+      <div class="vbtn-log" id="vbtnLog">点击板卡上的 RST / BOOT 或上方按钮，演练真实固件状态机（不改写实物）。</div>
+    </div>
+
+    <div class="card">
+      <h2><span>选中焊盘详情</span><span id="pGatePill" class="pill ok">开放可配</span></h2>
+      <div class="kv-grid">
+        <div class="kv"><b>焊盘 / 芯片脚</b><span id="pName">D6 / GPIO11</span></div>
+        <div class="kv"><b>电气域与耐压</b><span id="pVolt">3.3 V（上限 3.6 V）</span></div>
+        <div class="kv wide"><b>默认角色 / 总线复用</b><span id="pRole">UART_TX / TWAI CAN_TX（需 3.3V SN65HVD230）</span></div>
+        <div class="kv wide"><b>深睡唤醒（LP_IO）</b><span id="pWake">否（仅 GPIO0–6 支持 EXT1）</span></div>
+      </div>
+      <div class="warnbox">所有外部 GPIO 均严禁直连 5 V（包括 5V 版 TJA1050）。接 CAN 请用 3.3 V SN65HVD230 并保持 LISTEN_ONLY。</div>
+    </div>
+
+    <div class="card">
+      <h2><span>板子 vs 云端如实对账</span><span id="driftMeta" class="pill">未连接</span></h2>
+      <table>
+        <thead><tr><th>字段</th><th>实板（Local）</th><th>云端（Cloud）</th><th>状态</th></tr></thead>
+        <tbody id="driftBody">
+          <tr><td>firmware</td><td>unknown</td><td>unknown</td><td class="st-unknown">unknown</td></tr>
+          <tr><td>board_rev</td><td>unknown</td><td>unknown</td><td class="st-unknown">unknown</td></tr>
+          <tr><td>radio_mode</td><td>unknown</td><td>unknown</td><td class="st-unknown">unknown</td></tr>
+          <tr><td>ble_running</td><td>unknown</td><td>unknown</td><td class="st-unknown">unknown</td></tr>
+          <tr><td>ieee154_running</td><td>unknown</td><td>unknown</td><td class="st-unknown">unknown</td></tr>
+          <tr><td>wifi_route</td><td>unknown</td><td>unknown</td><td class="st-unknown">unknown</td></tr>
+        </tbody>
+      </table>
+      <div id="driftNote" class="sub" style="margin-top:7px">提示：在 <code>simbot ui</code> 中打开 <code>/twin</code> 将实时拉取本机串口/Wi-Fi 与 <code>simbot.io</code> 快照逐字段对比，不一致或未登录均如实标红/灰。</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PINS=[
+  {side:'L',i:0,pad:'D0',gpio:'GPIO1',volt:'3.3 V（上限 3.6 V）',role:'唯一开放 ADC1 模拟采样 / 通用数字 / PWM',wake:'是（LP_IO，支持 EXT1 深睡唤醒）',gate:'开放可配',cls:''},
+  {side:'L',i:1,pad:'D1',gpio:'GPIO0',volt:'3.3 V（上限 3.6 V）',role:'可选外部深睡唤醒按键（设 PULLUP 后短接 GND）',wake:'是（LP_IO，EXT1 低电平唤醒）',gate:'开放可配',cls:''},
+  {side:'L',i:2,pad:'D2',gpio:'GPIO25',volt:'3.3 V（Strapping 启动脚）',role:'通用数字 / PWM / 备用 CAN_TX',wake:'否',gate:'注意启动电平',cls:''},
+  {side:'L',i:3,pad:'D3',gpio:'GPIO7',volt:'3.3 V（Strapping 启动脚）',role:'SPI_SS / LoRa Wio-SX1262 CS / 备用 CAN_RX',wake:'否',gate:'开放可配',cls:''},
+  {side:'L',i:4,pad:'D4',gpio:'GPIO23',volt:'3.3 V（I²C SDA）',role:'已占用：OLED 0x3C + 共总线 SY-225 (3V3) IMU',wake:'否',gate:'锁定（防断屏）',cls:'lck'},
+  {side:'L',i:5,pad:'D5',gpio:'GPIO24',volt:'3.3 V（I²C SCL）',role:'已占用：OLED 0x3C + 共总线 SY-225 (3V3) IMU',wake:'否',gate:'锁定（防断屏）',cls:'lck'},
+  {side:'L',i:6,pad:'D6',gpio:'GPIO11',volt:'3.3 V（上限 3.6 V）',role:'UART_TX / TWAI CAN_TX（默认 D6/D7 LISTEN_ONLY）',wake:'否',gate:'开放可配',cls:''},
+  {side:'R',i:0,pad:'5V',gpio:'VBUS',volt:'5.0 V 供电输入/输出',role:'唯一允许 5 V 的引脚（USB VBUS）',wake:'-',gate:'5V 电源轨',cls:'pwr5'},
+  {side:'R',i:1,pad:'GND',gpio:'GND',volt:'0 V 参考地',role:'共地（接 OLED / SY-225 / CAN 收发器 GND）',wake:'-',gate:'参考地',cls:'gnd'},
+  {side:'R',i:2,pad:'3V3',gpio:'3V3',volt:'3.3 V 稳压输出',role:'推荐给 OLED / SY-225 / SN65HVD230 供电',wake:'-',gate:'3.3V 电源轨',cls:'pwr3'},
+  {side:'R',i:3,pad:'D10',gpio:'GPIO10',volt:'3.3 V（上限 3.6 V）',role:'SPI_MOSI（Wio-SX1262 LoRa 扩展预留）',wake:'否',gate:'开放可配',cls:''},
+  {side:'R',i:4,pad:'D9',gpio:'GPIO9',volt:'3.3 V（上限 3.6 V）',role:'SPI_MISO（Wio-SX1262 LoRa 扩展预留）',wake:'否',gate:'开放可配',cls:''},
+  {side:'R',i:5,pad:'D8',gpio:'GPIO8',volt:'3.3 V（上限 3.6 V）',role:'SPI_SCK（Wio-SX1262 LoRa 扩展预留）',wake:'否',gate:'开放可配',cls:''},
+  {side:'R',i:6,pad:'D7',gpio:'GPIO12',volt:'3.3 V（上限 3.6 V）',role:'UART_RX / BalanceWire 只读监听 / TWAI CAN_RX',wake:'否',gate:'开放可配',cls:''}
+];
+
+const board=document.getElementById('board');
+const stage=document.getElementById('stage');
+const ledL=document.getElementById('ledL');
+const vLog=document.getElementById('vbtnLog');
+
+function selectPin(p,el){
+  document.querySelectorAll('.pad').forEach(x=>x.classList.remove('sel'));
+  el.classList.add('sel');
+  document.getElementById('pName').textContent=`${p.pad} / ${p.gpio}`;
+  document.getElementById('pVolt').textContent=p.volt;
+  document.getElementById('pRole').textContent=p.role;
+  document.getElementById('pWake').textContent=p.wake;
+  const pill=document.getElementById('pGatePill');
+  pill.textContent=p.gate;
+  pill.className='pill '+(p.cls==='lck'?'warn':p.cls==='pwr5'?'err':'ok');
+}
+
+PINS.forEach(p=>{
+  const el=document.createElement('button');
+  el.type='button';
+  el.className='pad '+p.cls;
+  el.style.top=(68+p.i*26)+'px';
+  if(p.side==='L')el.style.left='-38px';else el.style.right='-38px';
+  el.textContent=p.pad;
+  el.addEventListener('click',e=>{e.stopPropagation();selectPin(p,el)});
+  board.querySelector('.front').appendChild(el);
+  if(p.pad==='D6')selectPin(p,el);
+});
+
+let rx=22,ry=-24,drag=false,sx=0,sy=0;
+function applyRot(){board.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg)`}
+function setView(mode){
+  ['btn3d','btnTop','btnBack'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  if(mode==='3d'){rx=22;ry=-24;document.getElementById('btn3d').classList.add('active')}
+  else if(mode==='top'){rx=0;ry=0;document.getElementById('btnTop').classList.add('active')}
+  else if(mode==='back'){rx=0;ry=180;document.getElementById('btnBack').classList.add('active')}
+  else if(mode==='iso'){rx=50;ry=30}
+  applyRot();
+}
+
+stage.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.pad,.tbtn'))return;
+  drag=true;sx=e.clientX;sy=e.clientY;
+  board.classList.add('dragging');
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  ry+=(e.clientX-sx)*0.55;
+  rx=Math.max(-75,Math.min(75,rx-(e.clientY-sy)*0.55));
+  sx=e.clientX;sy=e.clientY;
+  applyRot();
+});
+stage.addEventListener('pointerup',()=>{drag=false;board.classList.remove('dragging')});
+
+function blinkL(times){
+  let n=0;
+  const iv=setInterval(()=>{
+    ledL.classList.toggle('on');
+    if(++n>=times*2){clearInterval(iv);ledL.classList.add('on')}
+  },120);
+}
+function simReset(clicks){
+  blinkL(clicks===2?3:1);
+  if(clicks===2){
+    vLog.textContent='[SIM] 双击 RST（CHIP_EN）-> 命中 RTC_NOINIT DRD 魔数 -> 强制 radio_mode=0 回退 wifi_portal AP（保留 ECDSA 与 sosd_ 身份）。';
+  }else{
+    vLog.textContent='[SIM] 单击 RST（CHIP_EN）-> 冷启动读取 NVS radio_mode 与 Wi-Fi 优先级（hotspot_then_router）。';
+  }
+}
+function simBootHold(ms){
+  blinkL(ms>=4500?4:1);
+  if(ms>=4500){
+    vLog.textContent=`[SIM] 长按 BOOT（GPIO28）${ms} ms >= 4500 ms -> 清除自定义 Wi-Fi 并强制回退 radio_mode=0（保留身份与私钥）。`;
+  }else{
+    vLog.textContent=`[SIM] 短按 BOOT（GPIO28）${ms} ms -> OLED 翻至下一屏（共 8 屏），触发灯闪反馈。`;
+  }
+}
+let rstClicks=0,rstTimer=null;
+document.getElementById('vRst').addEventListener('click',e=>{
+  e.stopPropagation();
+  rstClicks++;
+  clearTimeout(rstTimer);
+  rstTimer=setTimeout(()=>{simReset(rstClicks>=2?2:1);rstClicks=0},280);
+});
+let bootDownAt=0;
+document.getElementById('vBoot').addEventListener('pointerdown',e=>{e.stopPropagation();bootDownAt=Date.now()});
+document.getElementById('vBoot').addEventListener('pointerup',e=>{e.stopPropagation();simBootHold(Math.max(120,Date.now()-bootDownAt))});
+
+function esc(s){return String(s??'unknown').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+async function loadDrift(){
+  const badgeSrc=document.getElementById('badgeSrc');
+  const badgeDrift=document.getElementById('badgeDrift');
+  const meta=document.getElementById('driftMeta');
+  const body=document.getElementById('driftBody');
+  const note=document.getElementById('driftNote');
+  if(!location.protocol.startsWith('http')){
+    badgeSrc.textContent='MODE: 本地文件（无实时板/云连接）';
+    badgeDrift.textContent='板云状态: unknown（请通过 simbot ui /twin 打开）';
+    badgeDrift.className='pill warn';
+    return;
+  }
+  try{
+    const r=await fetch('/api/drift');
+    const d=await r.json();
+    badgeSrc.textContent=d.board_online?'LIVE: 实板在线 + 云端探测':'LIVE: 实板离线（仅本地/云端）';
+    badgeSrc.className='pill '+(d.board_online?'ok':'warn');
+    const drifts=(d.rows||[]).filter(x=>x.status==='drift').length;
+    const unks=(d.rows||[]).filter(x=>x.status==='unknown').length;
+    if(drifts>0){
+      badgeDrift.textContent=`发现 ${drifts} 项不一致（已如实标注）`;
+      badgeDrift.className='pill err';
+    }else if(unks>0){
+      badgeDrift.textContent=`无硬冲突 · ${unks} 项 unknown`;
+      badgeDrift.className='pill warn';
+    }else{
+      badgeDrift.textContent='实板与云端全部一致';
+      badgeDrift.className='pill ok';
+    }
+    meta.textContent=`${d.checked_at||''}`;
+    body.innerHTML=(d.rows||[]).map(row=>`<tr><td><code>${esc(row.field)}</code></td><td>${esc(row.local)}</td><td>${esc(row.cloud)}</td><td class="st-${esc(row.status)}">${esc(row.status)}</td></tr>`).join('');
+    note.textContent=d.note||'';
+    if(d.board_firmware)document.getElementById('chipTag').textContent=d.board_firmware.replace('simbot-rust-monitor/','FW ');
+  }catch(err){
+    badgeDrift.textContent='对账接口读取失败: '+err;
+    badgeDrift.className='pill err';
+  }
+}
+loadDrift();
+</script>
+</body>
+</html>

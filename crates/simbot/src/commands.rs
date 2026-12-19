@@ -1,0 +1,181 @@
+//! The single command table. `--ai-help`, `commands --json` and the dispatcher all read it, so
+//! documentation cannot list a command the binary does not have.
+
+#![forbid(unsafe_code)]
+
+use std::process;
+
+use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
+
+use crate::json_mini::JsonVal;
+use crate::{net, pwm, trust, ui};
+
+/// One public command.
+#[derive(Debug, Clone, Copy)]
+pub struct Cmd {
+    pub name: &'static str,
+    pub usage: &'static str,
+    pub summary: &'static str,
+}
+
+/// Commands handled by [`dispatch`], in display order.
+pub const COMMANDS: &[Cmd] = &[
+    Cmd {
+        name: "pwm-check",
+        usage: "simbot pwm-check <capture.vcd> --spec <bridge.toml>",
+        summary: "Check a gate-drive capture for shoot-through, unsafe brake idle and short deadband; report the first violating edge",
+    },
+    Cmd {
+        name: "vd-verify",
+        usage: "simbot vd-verify <48-hex>",
+        summary: "Decode a 24-byte VD v1 frame: CRC-8 plus three sanity checks",
+    },
+    Cmd {
+        name: "ui",
+        usage: "simbot ui [--port 18420] [--device-url http://HOST] [--iface IF] [--lang zh] [--once-json]",
+        summary: "Local read-only loopback status page",
+    },
+    Cmd {
+        name: "trust",
+        usage: "simbot trust status|keygen|keychain-init|seal|unseal|check-envelope|verify-dual",
+        summary: "Seal and check local envelopes and dual receipts (offline)",
+    },
+    Cmd {
+        name: "doctor",
+        usage: "simbot doctor [--origin https://HOST] [--json]",
+        summary: "Check the public endpoints of a Simbot server",
+    },
+    Cmd {
+        name: "commands",
+        usage: "simbot commands [--json]",
+        summary: "List commands from this table",
+    },
+    Cmd {
+        name: "version",
+        usage: "simbot --version [--json]",
+        summary: "Print version and target",
+    },
+    Cmd {
+        name: "help",
+        usage: "simbot --ai-help",
+        summary: "Print this reference",
+    },
+];
+
+/// Plain-text reference for agents, generated from [`COMMANDS`] plus optional `extra` commands.
+pub fn render_ai_help(extra: &[Cmd]) -> String {
+    let mut out = String::new();
+    out.push_str("# simbot (Agent-Native Quick Reference)\n");
+    out.push_str(&format!(
+        "schema: simbot-io/1 | version: {} | license: MIT OR Apache-2.0 | unsafe: forbidden | deps: 0\n\n",
+        env!("CARGO_PKG_VERSION")
+    ));
+    out.push_str("## Commands\n");
+    for c in COMMANDS.iter().chain(extra.iter()) {
+        out.push_str(&format!("- `{}`  {}\n", c.usage, c.summary));
+    }
+    out.push_str(
+        "\nRules: missing data stays `unknown`; software checks never replace bench measurement \
+         (`physical_acceptance: not_evaluated`); never flash, actuate or publish without human confirmation.\n\
+         Machine-readable list: `simbot commands --json`.\n",
+    );
+    out
+}
+
+/// JSON list of commands (`simbot-commands/1`).
+pub fn render_commands_json(extra: &[Cmd]) -> String {
+    let mut arr = Vec::new();
+    for (scope, list) in [("public", COMMANDS), ("internal", extra)] {
+        for c in list {
+            arr.push(JsonVal::Obj(vec![
+                ("name".into(), JsonVal::Str(c.name.into())),
+                ("usage".into(), JsonVal::Str(c.usage.into())),
+                ("summary".into(), JsonVal::Str(c.summary.into())),
+                ("scope".into(), JsonVal::Str(scope.into())),
+            ]));
+        }
+    }
+    JsonVal::Obj(vec![
+        ("schema".into(), JsonVal::Str("simbot-commands/1".into())),
+        ("version".into(), JsonVal::Str(env!("CARGO_PKG_VERSION").into())),
+        ("commands".into(), JsonVal::Arr(arr)),
+    ])
+    .to_json_string()
+}
+
+fn cmd_vd_verify(rest: &[String]) {
+    let Some(hex) = rest.first() else {
+        eprintln!(
+            "{{\"ok\":false,\"error\":\"missing_wire_hex\",\"hint\":\"simbot vd-verify 56440100009D246B0A00F201000001001A049597C8000030\"}}"
+        );
+        process::exit(2);
+    };
+    let mut buf = [0u8; 24];
+    if parse_hex_into(hex, &mut buf).is_err() {
+        eprintln!(
+            "{{\"ok\":false,\"error\":\"invalid_hex_expected_48_chars\",\"hint\":\"pass the 24-byte VD v1 frame as 48 hex chars\"}}"
+        );
+        process::exit(2);
+    }
+    match decode_vd_v1_sketch(&buf) {
+        Ok(sk) => println!(
+            "{{\"ok\":true,\"format\":\"VD v1\",\"window_start_s\":{},\"window_span_s\":{},\"discarded_samples\":{},\"kept_slices\":{},\"anomaly_mask\":{},\"conservation_ok\":true}}",
+            sk.window_start_s, sk.window_span_s, sk.discarded_samples, sk.kept_slices, sk.anomaly_mask
+        ),
+        Err(e) => {
+            eprintln!(
+                "{{\"ok\":false,\"error\":\"{e:?}\",\"hint\":\"CRC-8 or sanity check failed (span > 0, samples > 0, ntc_min <= ntc_max)\"}}"
+            );
+            process::exit(1);
+        }
+    }
+}
+
+/// Run a public command. Returns `false` when `args[1]` is not a public command, so callers can
+/// add their own commands in front of this table.
+pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
+    let sub = args.get(1).map(String::as_str).unwrap_or("--ai-help");
+    let rest: &[String] = if args.len() > 2 { &args[2..] } else { &[] };
+    match sub {
+        "--version" | "-v" | "version" => net::cmd_version(rest),
+        "--ai-help" | "ai-help" | "help" | "--help" | "-h" => print!("{}", render_ai_help(extra)),
+        "commands" => {
+            if rest.iter().any(|a| a == "--json") {
+                println!("{}", render_commands_json(extra));
+            } else {
+                for c in COMMANDS.iter().chain(extra.iter()) {
+                    println!("{:<12} {}", c.name, c.summary);
+                }
+            }
+        }
+        "pwm-check" => pwm::cmd_pwm_check(rest),
+        "vd-verify" => cmd_vd_verify(rest),
+        "ui" => ui::cmd_ui(rest),
+        "trust" => trust::cmd_trust(rest),
+        "doctor" => net::cmd_doctor(rest),
+        _ => return false,
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ai_help_lists_every_command_exactly_once() {
+        let help = render_ai_help(&[]);
+        for c in COMMANDS {
+            assert_eq!(help.matches(&format!("`{}`", c.usage)).count(), 1, "{}", c.name);
+        }
+        assert!(help.contains("simbot-io/1"));
+    }
+
+    #[test]
+    fn commands_json_marks_scope() {
+        let extra = [Cmd { name: "lab-only", usage: "simbot lab-only", summary: "x" }];
+        let j = render_commands_json(&extra);
+        assert!(j.contains("\"name\":\"pwm-check\""));
+        assert!(j.contains("\"scope\":\"internal\""));
+    }
+}
