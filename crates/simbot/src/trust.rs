@@ -7,8 +7,8 @@
 #![forbid(unsafe_code)]
 
 use std::env;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -182,6 +182,8 @@ pub fn temp_pass_path() -> PathBuf {
 pub fn openssl_rand_bytes(n: usize) -> Result<Vec<u8>, String> {
     #[cfg(unix)]
     {
+        use std::fs::File;
+        use std::io::Read;
         if let Ok(mut f) = File::open("/dev/urandom") {
             let mut buf = vec![0u8; n];
             if f.read_exact(&mut buf).is_ok() {
