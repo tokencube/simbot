@@ -8,7 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
-use crate::{net, pwm, trust, ui};
+use crate::{net, pwm, trust, twin, ui};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -29,6 +29,11 @@ pub const COMMANDS: &[Cmd] = &[
         name: "vd-verify",
         usage: "simbot vd-verify <48-hex>",
         summary: "Decode a 24-byte VD v1 frame: CRC-8 plus three sanity checks",
+    },
+    Cmd {
+        name: "twin-drift",
+        usage: "simbot twin-drift <rows.json|->",
+        summary: "Compare device observations with twin expectations (matched / drift / unknown / stale)",
     },
     Cmd {
         name: "ui",
@@ -150,6 +155,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
         }
         "pwm-check" => pwm::cmd_pwm_check(rest),
         "vd-verify" => cmd_vd_verify(rest),
+        "twin-drift" => twin::cmd_twin_drift(rest),
         "ui" => ui::cmd_ui(rest),
         "trust" => trust::cmd_trust(rest),
         "doctor" => net::cmd_doctor(rest),

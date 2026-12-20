@@ -14,6 +14,8 @@ pub mod sha256;
 #[doc(hidden)]
 pub mod trust;
 #[doc(hidden)]
+pub mod twin;
+#[doc(hidden)]
 pub mod ui;
 
 pub use commands::{COMMANDS, Cmd, dispatch, render_ai_help, render_commands_json};

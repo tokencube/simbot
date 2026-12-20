@@ -15,6 +15,7 @@ mod benevolent_io;
 mod ota_gate;
 mod pio_probe;
 mod trust_vault;
+mod twin;
 mod vd_v1;
 
 pub use benevolent_io::{
@@ -44,6 +45,7 @@ pub use trust_vault::{
     DecryptVerdict, DualAgentReceipt, DualTrustVerdict, EnvelopeMeta, TrustRole, UploadVerdict,
     evaluate_decrypt_gate, evaluate_dual_trust_gate, evaluate_upload_gate, parse_agent_kind,
 };
+pub use twin::{Band, DriftState, Observation, TWIN_MAX_FUTURE_SKEW_MS, compare_drift};
 pub use vd_v1::{
     VD_V1_MAGIC, VD_V1_VERSION, VdV1Error, VdV1Sketch, crc8_atm, decode_vd_v1_sketch,
     encode_vd_v1_sketch, parse_hex_into,

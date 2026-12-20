@@ -50,6 +50,7 @@ on recorded signals; they do not replace measuring the real board.
 
 ```sh
 simbot vd-verify <48-hex>      # decode a 24-byte VD v1 frame (CRC-8 plus sanity checks)
+simbot twin-drift rows.json    # compare device values with twin bands (spec/vectors/twin_drift_v1.csv)
 simbot trust status            # local envelope tools (offline)
 simbot ui --once-json          # local read-only status snapshot
 simbot doctor --origin https://simbot.io
