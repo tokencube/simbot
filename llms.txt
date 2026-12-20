@@ -6,6 +6,8 @@ Zero-dependency Rust CLI (`forbid(unsafe_code)`, `#![no_std]` core) for offline 
 - `simbot pin-check <wiring.toml> | --list-boards`: check board wiring against built-in voltage, capability, strapping and BKIN tables (`xiao-esp32c5`, `stm32f103c8`)
 - `simbot mcap-check <recording.mcap> [--max-gap-ms MS]`: stream-check MCAP v0 framing, IEEE CRC-32, monotonic clock and sensor gaps
 - `simbot twin-drift <rows.json|->`: compare device observations with twin expectations
+- `simbot ui [--port 18420] [--offline]`: offline `/connect` hardware digital twin UI + token-protected local USB serial proxy (`http://127.0.0.1:18420/`)
+- `simbot self update [--check]`: verify Ed25519 + SHA-256 release signature and atomically update the single binary
 - `simbot commands --json`: every command this binary has (generated from the dispatch table)
 - `simbot --ai-help`: the same table as plain text
 - Formal models and vector tables: `formal/`, `spec/vectors/`, `examples/`

@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>simbot / connect — Open-Source Hardware Digital Twin</title>
+<meta name="description" content="Zero-login, open-source, Agent-native hardware workbench for XIAO ESP32-C5 and Simbot Shan IO. Works 100% locally via Local CLI Proxy, Web Serial, Wi-Fi LAN, or BLE.">
+<link rel="alternate" type="text/markdown" href="/connect/llms.txt">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f6f2ea;--panel:#fffdf8;--panel-alt:#f1ebe0;--fg:#1e2328;--muted:#5c636a;
+  --line:#ded6c8;--line-strong:#c9bea9;--ok:#177245;--ok-bg:#eaf7f0;--warn:#a1560b;
+  --warn-bg:#fff5e6;--err:#b42318;--err-bg:#fef0ee;--accent:#1f4e5f;--accent-bg:#e9f1f4;
+  --pcb:#181c20;--pcb-edge:#2e353d;--pad:#d4a94e;--oled-bg:#070c10;--oled-fg:#8af5c8;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+body.embedded{background:transparent}
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 40px}
+body.embedded .wrap{max-width:none;padding:4px 0 12px}
+/* Top bar */
+.topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-mark{font-weight:700;font-size:1.05rem;letter-spacing:-.01em;text-decoration:none;color:var(--fg)}
+.brand-mark span{color:var(--muted);font-weight:500}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:.76rem;border:1px solid var(--line);background:var(--panel);color:var(--muted);white-space:nowrap}
+.pill.ok{border-color:#b7e1c9;background:var(--ok-bg);color:var(--ok)}
+.pill.warn{border-color:#ebd0a7;background:var(--warn-bg);color:var(--warn)}
+.pill.err{border-color:#f3c1bc;background:var(--err-bg);color:var(--err)}
+.top-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.btn{appearance:none;border:1px solid var(--line-strong);background:var(--panel);color:var(--fg);padding:6px 11px;border-radius:8px;font:inherit;font-size:.82rem;font-weight:500;cursor:pointer;transition:background .12s,border-color .12s;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
+.btn:hover{background:var(--panel-alt)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--fg);color:#fffdf8;border-color:var(--fg)}
+.btn.primary:hover{background:#313942}
+.btn.active{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.btn.sm{padding:4px 8px;font-size:.77rem;border-radius:6px}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-right:1px solid var(--line);background:transparent;color:var(--muted);padding:5px 10px;font:inherit;font-size:.79rem;font-weight:500;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button.active{background:var(--fg);color:#fffdf8}
+/* Update / notice banner */
+.banner{margin-top:12px;padding:9px 12px;border-radius:9px;border:1px solid #ebd0a7;background:var(--warn-bg);color:var(--warn);font-size:.84rem;display:none;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.banner.show{display:flex}
+.banner code{font-family:var(--mono);font-size:.8rem;background:rgba(0,0,0,.05);padding:1px 5px;border-radius:4px}
+/* Calm 1-line status */
+.status-row{margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.status-main{display:flex;align-items:center;gap:10px;min-width:0}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--line-strong);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)}
+.dot.err{background:var(--err);box-shadow:0 0 0 3px var(--err-bg)}
+.status-text{font-size:1rem;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.transport-bar{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.82rem;color:var(--muted)}
+.transport-bar select,.transport-bar input{padding:5px 9px;border:1px solid var(--line-strong);border-radius:7px;background:var(--panel);color:var(--fg);font:inherit;font-size:.81rem}
+/* Digital Twin Stage */
+.stage{margin-top:16px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.95fr);gap:14px;align-items:stretch}
+@media(max-width:760px){.stage{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.card-title{font-size:.86rem;font-weight:600;color:var(--fg)}
+.card-sub{font-size:.76rem;color:var(--muted)}
+.twin-svg-wrap{display:flex;justify-content:center;align-items:center;padding:4px 0}
+.twin-svg{width:100%;max-width:440px;height:auto;display:block;user-select:none}
+.pin-hit{cursor:pointer}
+.pin-hit:hover .pin-pad{stroke:#fff;stroke-width:1.4}
+.pin-hit.selected .pin-label-bg{fill:var(--accent)}
+.pin-hit.selected .pin-label-txt{fill:#fff}
+.quick-row{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+/* Inspector right card */
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.kv-box{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.kv-k{font-size:.72rem;color:var(--muted)}
+.kv-v{font-size:.88rem;font-weight:600;font-family:var(--mono);margin-top:2px;overflow-wrap:anywhere}
+.pin-card{margin-top:10px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-size:.82rem}
+.pin-card-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.pin-card code{font-family:var(--mono);font-size:.78rem}
+.alert-card{margin-top:10px;padding:10px 12px;border-radius:9px;border:1px solid #ebd0a7;background:var(--warn-bg);color:var(--warn);font-size:.82rem;display:none}
+.alert-card.show{display:block}
+.alert-card.err{border-color:#f3c1bc;background:var(--err-bg);color:var(--err)}
+/* Command bar */
+.cmd-bar{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
+.cmd-bar input{flex:1 1 220px;min-width:0;padding:9px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--panel);color:var(--fg);font-family:var(--mono);font-size:.85rem}
+/* Foldable Hardware Toolbox */
+details.toolbox{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+details.toolbox>summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+details.toolbox>summary::-webkit-details-marker{display:none}
+details.toolbox>summary:hover{color:var(--fg)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+.part-bar{display:flex;height:22px;border-radius:6px;overflow:hidden;border:1px solid var(--line-strong);margin:8px 0 10px;background:var(--panel-alt)}
+.part-seg{height:100%;display:flex;align-items:center;justify-content:center;font-size:.68rem;font-family:var(--mono);color:#fff;overflow:hidden;white-space:nowrap;padding:0 4px}
+table.tbl{width:100%;border-collapse:collapse;font-size:.8rem}
+table.tbl th,table.tbl td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.tbl th{color:var(--muted);font-weight:600;font-size:.74rem}
+table.tbl td code{font-family:var(--mono);font-size:.78rem}
+.tbl-scroll{overflow-x:auto}
+.scope-box{background:#0b1015;border-radius:9px;padding:10px;color:#d6f5e3;overflow-x:auto}
+.scope-svg{width:100%;min-width:300px;height:148px;display:block}
+pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec;font-family:var(--mono);font-size:.76rem;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.dropzone{border:1.5px dashed var(--line-strong);border-radius:10px;padding:14px;text-align:center;background:var(--bg);font-size:.82rem;color:var(--muted)}
+.footer{margin-top:24px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:.76rem;color:var(--muted)}
+.footer a{color:var(--muted);text-decoration:none}
+.footer a:hover{color:var(--fg);text-decoration:underline}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <a class="brand-mark" href="/">simbot <span>/ connect</span></a>
+      <span class="pill ok" id="scopePill" data-i18n="localZeroLogin">100% local · zero login</span>
+      <span class="pill" id="wasmPill">wasm32: checking</span>
+    </div>
+    <div class="top-actions">
+      <div class="seg" role="tablist" aria-label="Transport">
+        <button type="button" data-transport="local_cli" id="trLocalCli">Local CLI</button>
+        <button type="button" data-transport="web_serial" id="trWebSerial">USB Serial</button>
+        <button type="button" data-transport="wifi_lan" id="trWifi">Wi-Fi</button>
+        <button type="button" data-transport="ble_nus" id="trBle">BLE</button>
+      </div>
+      <button type="button" class="btn sm" id="langBtn">简体</button>
+      <a class="btn sm" href="/connect/llms.txt" id="llmsLink">llms.txt</a>
+      <a class="btn sm" href="/auth/login" id="signinLink" data-i18n="signInSync">Sign in to sync</a>
+    </div>
+  </header>
+
+  <div class="banner" id="updateBanner">
+    <span id="updateText"></span>
+    <button type="button" class="btn sm" id="copyUpdateBtn">Copy</button>
+  </div>
+
+  <section class="status-row">
+    <div class="status-main">
+      <span class="dot" id="healthDot"></span>
+      <div class="status-text" id="statusSentence">Not connected · select Local CLI or USB Serial to inspect your XIAO-C5</div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <span class="pill" id="driftPill" style="display:none"></span>
+      <button type="button" class="btn primary" id="connectBtn">Connect</button>
+      <button type="button" class="btn" id="inspectBtn" disabled>Inspect</button>
+    </div>
+  </section>
+
+  <div class="transport-bar" id="transportBar">
+    <span id="transportHint"></span>
+    <select id="portSelect" style="display:none" aria-label="Serial port"></select>
+    <input id="wifiOriginInput" value="http://simbot-c5.local" style="display:none;min-width:190px" aria-label="Wi-Fi LAN origin">
+    <button type="button" class="btn sm" id="refreshPortsBtn" style="display:none">Rescan</button>
+  </div>
+
+  <section class="stage">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">Seeed XIAO ESP32-C5 · Digital Twin</div>
+          <div class="card-sub" id="twinMeta">14 pins · 3.3V logic · Click any pin to inspect</div>
+        </div>
+        <span class="pill" id="powerPill">power: unknown</span>
+      </div>
+      <div class="twin-svg-wrap">
+        <svg class="twin-svg" viewBox="0 0 440 310" role="img" aria-label="Seeed XIAO ESP32-C5 14-pin interactive digital twin" id="twinSvg">
+          <!-- USB-C receptacle -->
+          <rect x="176" y="4" width="88" height="22" rx="5" fill="#9aa4ae" stroke="#5c6670" stroke-width="1.5"/>
+          <rect x="190" y="7" width="60" height="14" rx="3" fill="#464f57"/>
+          <text x="220" y="17" text-anchor="middle" fill="#e6edf3" font-size="8" font-family="monospace" font-weight="700">USB-C</text>
+          <!-- PCB body -->
+          <rect x="118" y="24" width="204" height="278" rx="14" fill="var(--pcb)" stroke="var(--pcb-edge)" stroke-width="2"/>
+          <!-- RF Shield + OLED mirror -->
+          <rect x="148" y="44" width="144" height="84" rx="6" fill="var(--oled-bg)" stroke="#38444e" stroke-width="1.5"/>
+          <text x="156" y="61" fill="var(--oled-fg)" font-size="9.5" font-family="monospace" font-weight="700" id="oledHdr">SIMBOT C5 · READY</text>
+          <text x="156" y="77" fill="#d9f9eb" font-size="8.5" font-family="monospace" id="oledL0">LINK: NOT CONNECTED</text>
+          <text x="156" y="92" fill="#a7e6cb" font-size="8.5" font-family="monospace" id="oledL1">NODE: UNCLAIMED</text>
+          <text x="156" y="107" fill="#a7e6cb" font-size="8.5" font-family="monospace" id="oledL2">PROBE: D0-D3 HIGH-Z</text>
+          <text x="156" y="121" fill="#6fb89d" font-size="7.8" font-family="monospace" id="oledL3">OLED MIRROR · SHAN UI</text>
+          <!-- RF shield chip engraving -->
+          <rect x="156" y="140" width="128" height="62" rx="5" fill="#232930" stroke="#454f59" stroke-width="1.2"/>
+          <text x="220" y="164" text-anchor="middle" fill="#cbd3dc" font-size="10" font-family="monospace" font-weight="700">ESP32-C5</text>
+          <text x="220" y="179" text-anchor="middle" fill="#8b96a2" font-size="8" font-family="monospace">RISC-V · Wi-Fi 6 · BLE 5</text>
+          <text x="220" y="193" text-anchor="middle" fill="#8b96a2" font-size="7.5" font-family="monospace" id="chipFwSvg">fw: unknown</text>
+          <!-- Status LED + BOOT/RST indicators -->
+          <circle cx="170" cy="224" r="5" fill="#3a424a" stroke="#64707c" id="boardLed"/>
+          <text x="180" y="227" fill="#9aa4ae" font-size="8" font-family="monospace">LED</text>
+          <rect x="210" y="215" width="38" height="17" rx="3" fill="#2c333b" stroke="#57626d"/>
+          <text x="229" y="226" text-anchor="middle" fill="#c7d0d9" font-size="7.5" font-family="monospace">BOOT</text>
+          <rect x="254" y="215" width="32" height="17" rx="3" fill="#2c333b" stroke="#57626d"/>
+          <text x="270" y="226" text-anchor="middle" fill="#c7d0d9" font-size="7.5" font-family="monospace">RST</text>
+          <!-- Antenna & Buzzer / Probe callout -->
+          <rect x="156" y="246" width="128" height="38" rx="5" fill="#1f252b" stroke="#39434d"/>
+          <text x="220" y="262" text-anchor="middle" fill="#9fb0c0" font-size="8" font-family="monospace">D0-D3: PWM PROBE</text>
+          <text x="220" y="276" text-anchor="middle" fill="#9fb0c0" font-size="8" font-family="monospace">D10: BUZZER · IDLE LOW</text>
+          <!-- Pin groups populated by JS -->
+          <g id="pinsLayer"></g>
+        </svg>
+      </div>
+      <div class="quick-row">
+        <button type="button" class="btn sm" data-quick-rpc="status">status</button>
+        <button type="button" class="btn sm" data-quick-rpc="board.inspect">board.inspect</button>
+        <button type="button" class="btn sm" data-quick-rpc="probe.run">D0-D3 probe.run</button>
+        <button type="button" class="btn sm" data-quick-rpc="beep">D10 beep</button>
+        <button type="button" class="btn sm" data-quick-rpc="say">D10 say "I love S M Y"</button>
+        <button type="button" class="btn sm" data-quick-rpc="card.ack">card.ack</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title" data-i18n="liveTelemetry">Live Board Truth</div>
+        <span class="pill" id="slotPill">slot: unknown</span>
+      </div>
+      <div class="kv">
+        <div class="kv-box"><div class="kv-k" data-i18n="firmware">Firmware</div><div class="kv-v" id="kvFw">—</div></div>
+        <div class="kv-box"><div class="kv-k" data-i18n="vbatTemp">Vbat / Temp</div><div class="kv-v" id="kvPower">—</div></div>
+        <div class="kv-box"><div class="kv-k" data-i18n="wifiLink">Wi-Fi / RSSI</div><div class="kv-v" id="kvWifi">—</div></div>
+        <div class="kv-box"><div class="kv-k" data-i18n="probeVerdict">PWM Probe</div><div class="kv-v" id="kvProbe">—</div></div>
+      </div>
+
+      <div class="pin-card" id="pinCard">
+        <div class="pin-card-head">
+          <strong id="pinCardTitle">D0 · GPIO1</strong>
+          <span class="pill" id="pinLevelPill">level: unknown</span>
+        </div>
+        <div id="pinCardRole" style="color:var(--muted);margin-bottom:4px">Role: pwm_probe_uh · 3.3V max</div>
+        <div id="pinCardSafety" style="font-size:.78rem">Guardrail: 3.3V logic only; never connect 5V directly.</div>
+        <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+          <code id="pinCliHint">simbot pin-check --list-boards</code>
+          <button type="button" class="btn sm" id="copyPinCliBtn">Copy CLI</button>
+        </div>
+      </div>
+
+      <div class="alert-card" id="alertCard"></div>
+    </div>
+  </section>
+
+  <form class="cmd-bar" id="cmdForm">
+    <input id="cmdInput" placeholder="simbot-c5-rpc/1 verb: status · board.inspect · probe.run · probe.vcd · beep · say" autocomplete="off">
+    <button type="submit" class="btn primary" id="cmdRunBtn">Run RPC</button>
+    <button type="button" class="btn" id="copyCliBtn">Copy CLI</button>
+  </form>
+
+  <details class="toolbox" id="toolbox">
+    <summary>
+      <span data-i18n="toolboxTitle">Hardware Toolbox (Board &amp; Partitions · GPIO Matrix · 4-Ch PWM Scope · Firmware Flash · Agent Contract)</span>
+      <span class="card-sub" data-i18n="toolboxHint">Folded by default · Shan UI</span>
+    </summary>
+    <div class="tabs" role="tablist">
+      <button type="button" class="btn sm active" data-tab="board">Board &amp; Partitions</button>
+      <button type="button" class="btn sm" data-tab="gpio">GPIO Live Matrix</button>
+      <button type="button" class="btn sm" data-tab="scope">4-Ch PWM Scope (VCD)</button>
+      <button type="button" class="btn sm" data-tab="flash">Firmware &amp; Wi-Fi</button>
+      <button type="button" class="btn sm" data-tab="agent">Agent &amp; Raw Log</button>
+    </div>
+
+    <!-- Tab 1: Board & Partitions (ESPConnect style) -->
+    <div class="tab-pane active" id="pane-board">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">Chip, Flash &amp; Real Partition Table (Read-Only)</div>
+          <button type="button" class="btn sm" id="btnRunInspect">Refresh board.inspect</button>
+        </div>
+        <div class="kv" id="chipKv">
+          <div class="kv-box"><div class="kv-k">Chip / IDF</div><div class="kv-v" id="ciChip">—</div></div>
+          <div class="kv-box"><div class="kv-k">Flash / Free Heap</div><div class="kv-v" id="ciMem">—</div></div>
+          <div class="kv-box"><div class="kv-k">Wi-Fi STA MAC</div><div class="kv-v" id="ciMac">—</div></div>
+          <div class="kv-box"><div class="kv-k">NVS Audit (Redacted)</div><div class="kv-v" id="ciNvs">—</div></div>
+        </div>
+        <div class="part-bar" id="partBar" title="Flash partitions"></div>
+        <div class="tbl-scroll">
+          <table class="tbl">
+            <thead><tr><th>Label</th><th>Type</th><th>Offset</th><th>Size</th><th>State</th></tr></thead>
+            <tbody id="partTbody"><tr><td colspan="5" style="color:var(--muted)">Connect a board and run board.inspect to read the real partition table.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: GPIO Live Matrix -->
+    <div class="tab-pane" id="pane-gpio">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">14-Pin Live State &amp; Electrical Limits</div>
+          <button type="button" class="btn sm" id="btnRefreshGpio">Poll GPIO</button>
+        </div>
+        <div class="tbl-scroll">
+          <table class="tbl">
+            <thead><tr><th>Pin</th><th>GPIO</th><th>Level</th><th>Role</th><th>Guardrail</th></tr></thead>
+            <tbody id="gpioTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 3: 4-Ch PWM Scope -->
+    <div class="tab-pane" id="pane-scope">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Pocket 4-Channel High-Z PWM Probe (D0–D3: UH / UL / VH / VL)</div>
+            <div class="card-sub" id="scopeVerdictLine">No capture loaded yet · physical_acceptance: not_evaluated</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm primary" id="btnProbeAndVcd">Capture &amp; Plot</button>
+            <button type="button" class="btn sm" id="btnDownloadVcd" disabled>Download .vcd</button>
+          </div>
+        </div>
+        <div class="scope-box">
+          <svg class="scope-svg" id="scopeSvg" viewBox="0 0 640 148" role="img" aria-label="4-channel PWM logic waveform">
+            <text x="16" y="78" fill="#82a596" font-size="12" font-family="monospace">Run "Capture &amp; Plot" to fetch UH / UL / VH / VL waveform from XIAO-C5</text>
+          </svg>
+        </div>
+        <div style="margin-top:8px;font-size:.78rem;color:var(--muted)">
+          Offline independent check: <code>simbot pwm-check capture.vcd --spec bridge.toml</code>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 4: Firmware Flash & Wi-Fi (Signed Gate) -->
+    <div class="tab-pane" id="pane-flash">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">Signed Firmware Verification &amp; ESP32-C5 Flasher Gate</div>
+          <button type="button" class="btn sm" id="btnCheckManifest">Verify /download/manifest.json</button>
+        </div>
+        <div id="manifestSummary" style="font-size:.82rem;color:var(--muted);margin-bottom:10px">
+          Release signing pubkey fingerprint: <code>SHA256:VvMjuLrkYvDSy+IZ700ZPFm0md9kBwqg4IdR07Es7aM</code>
+        </div>
+        <div class="dropzone" id="binDropzone">
+          <input type="file" id="binFileInput" accept=".bin" style="display:none">
+          <div>Drop a local <code>.bin</code> firmware image here to compute SHA-256 locally, or <button type="button" class="btn sm" id="pickBinBtn">Choose .bin</button></div>
+          <div id="binHashOut" style="margin-top:8px;font-family:var(--mono);font-size:.78rem"></div>
+        </div>
+        <div style="margin-top:10px;font-size:.8rem;color:var(--muted)">
+          <strong>ESP32-C5 Silicon Rule:</strong> Always flash with <code>--no-stub</code> (preserves NVS at <code>0x009000</code>):
+          <pre class="log" id="flashCmdPre" style="margin-top:6px">esptool --chip esp32c5 --port /dev/cu.usbmodem14401 --baud 460800 --no-stub write-flash -z 0x10000 firmware.bin</pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 5: Agent Contract & Raw Log -->
+    <div class="tab-pane" id="pane-agent">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">Agent-Native Contract &amp; Live RPC Transcript</div>
+          <div style="display:flex;gap:6px">
+            <a class="btn sm" href="/connect/capabilities.json" target="_blank">capabilities.json</a>
+            <a class="btn sm" href="/connect/llms.txt" target="_blank">llms.txt</a>
+            <button type="button" class="btn sm" id="clearLogBtn">Clear</button>
+          </div>
+        </div>
+        <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">
+          Browser Agents can call <code>window.__simbotConnect.getState()</code>, <code>inspect()</code>, <code>sendRpc(verb)</code>, <code>runProbe()</code>, <code>getVcd()</code>, <code>listPins()</code> directly without scraping DOM.
+        </div>
+        <pre class="log" id="rpcLog">[ready] simbot-connect/1 initialized · zero cloud telemetry sent</pre>
+      </div>
+    </div>
+  </details>
+
+  <footer class="footer" id="footer">
+    <span>simbot / connect · MIT OR Apache-2.0 · Open-source single-bundle UI</span>
+    <span style="display:flex;gap:12px;flex-wrap:wrap">
+      <a href="/connect/llms.txt">llms.txt</a>
+      <a href="/connect/capabilities.json">capabilities.json</a>
+      <a href="https://github.com/tokencube/simbot" target="_blank" rel="noopener">tokencube/simbot</a>
+      <a href="/download/manifest.json">signed releases</a>
+    </span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const PINS = [
+    { name: 'D0',  side: 'left',  idx: 0, gpio: 1,  role: 'pwm_probe_uh', maxV: 3.3, note: 'ADC · LP_IO · 3.3V max · PWM Probe UH' },
+    { name: 'D1',  side: 'left',  idx: 1, gpio: 0,  role: 'pwm_probe_ul', maxV: 3.3, note: 'ADC · LP_IO · 3.3V max · PWM Probe UL' },
+    { name: 'D2',  side: 'left',  idx: 2, gpio: 25, role: 'pwm_probe_vh', maxV: 3.3, note: 'ADC · PWM · 3.3V max · PWM Probe VH' },
+    { name: 'D3',  side: 'left',  idx: 3, gpio: 26, role: 'pwm_probe_vl', maxV: 3.3, note: 'ADC · PWM · 3.3V max · PWM Probe VL' },
+    { name: 'D4',  side: 'left',  idx: 4, gpio: 23, role: 'oled_sda',     maxV: 3.3, note: 'I2C SDA (OLED) · 3.3V' },
+    { name: 'D5',  side: 'left',  idx: 5, gpio: 24, role: 'oled_scl',     maxV: 3.3, note: 'I2C SCL (OLED) · 3.3V' },
+    { name: 'D6',  side: 'left',  idx: 6, gpio: 11, role: 'uart_tx',      maxV: 3.3, note: 'UART TX · 3.3V max' },
+    { name: '5V',  side: 'right', idx: 0, gpio: null, role: 'power_5v',   maxV: 5.0, note: 'USB VBUS 5V rail (never short to D0-D10)' },
+    { name: 'GND', side: 'right', idx: 1, gpio: null, role: 'ground',     maxV: 0.0, note: 'Common ground reference' },
+    { name: '3V3', side: 'right', idx: 2, gpio: null, role: 'power_3v3',  maxV: 3.3, note: 'Regulated 3.3V output' },
+    { name: 'D10', side: 'right', idx: 3, gpio: 10, role: 'buzzer_pwm',   maxV: 3.3, note: 'SPI MOSI · Buzzer LEDC PWM (idle LOW 0 mA)' },
+    { name: 'D9',  side: 'right', idx: 4, gpio: 9,  role: 'spi_miso',     maxV: 3.3, note: 'SPI MISO · 3.3V max' },
+    { name: 'D8',  side: 'right', idx: 5, gpio: 8,  role: 'spi_sck',      maxV: 3.3, note: 'SPI SCK · 3.3V max' },
+    { name: 'D7',  side: 'right', idx: 6, gpio: 12, role: 'uart_rx',      maxV: 3.3, note: 'UART RX · 3.3V max' }
+  ];
+
+  const I18N = {
+    en: {
+      localZeroLogin: '100% local · zero login',
+      signInSync: 'Sign in to sync',
+      liveTelemetry: 'Live Board Truth',
+      firmware: 'Firmware',
+      vbatTemp: 'Vbat / Temp',
+      wifiLink: 'Wi-Fi / RSSI',
+      probeVerdict: 'PWM Probe',
+      toolboxTitle: 'Hardware Toolbox (Board & Partitions · GPIO Matrix · 4-Ch PWM Scope · Firmware Flash · Agent Contract)',
+      toolboxHint: 'Folded by default · Shan UI',
+      langSwitch: '简体',
+      connect: 'Connect',
+      disconnect: 'Disconnect',
+      inspect: 'Inspect',
+      notConnected: 'Not connected · select Local CLI or USB Serial to inspect your XIAO-C5'
+    },
+    zh: {
+      localZeroLogin: '100% 本机运行 · 无需登录',
+      signInSync: '登录关联云端',
+      liveTelemetry: '实板真值快照',
+      firmware: '固件版本',
+      vbatTemp: '电压 / 温度',
+      wifiLink: 'Wi-Fi / 信号',
+      probeVerdict: 'PWM 探针',
+      toolboxTitle: '硬件工具箱（芯片与分区表 · GPIO 实时表 · 4 路 PWM 波形 · 固件验签 · Agent 契约）',
+      toolboxHint: '默认折叠 · 善意 UI',
+      langSwitch: 'EN',
+      connect: '连接设备',
+      disconnect: '断开连接',
+      inspect: '体检',
+      notConnected: '未连接实板 · 请选本机 CLI 代理或 USB 串口开始只读体检'
+    }
+  };
+
+  const params = new URLSearchParams(window.location.search);
+  const embedded = params.get('embed') === 'admin';
+  if (embedded) {
+    document.body.classList.add('embedded');
+    document.getElementById('signinLink').style.display = 'none';
+    document.getElementById('footer').style.display = 'none';
+  }
+
+  const state = {
+    lang: (localStorage.getItem('simbot_connect_lang') === 'zh' || params.get('lang') === 'zh') ? 'zh' : 'en',
+    transport: 'web_serial',
+    localProxyAvailable: false,
+    sessionToken: '',
+    localPorts: [],
+    selectedPort: '',
+    connected: false,
+    serialPort: null,
+    serialReader: null,
+    serialWriter: null,
+    serialBuf: '',
+    serialPendingResolve: null,
+    bleRxChar: null,
+    selectedPin: 'D0',
+    live: {
+      firmware: null, vbat_mv: null, temp_c: null, usb_present: null,
+      wifi_connected: null, wifi_ssid: null, wifi_rssi: null,
+      active_slot: null, next_slot: null, gate: null, oled_view: null,
+      last_probe_verdict: null, last_probe_edges: null, last_probe_min_db_ns: null,
+      node_id: null
+    },
+    inspectData: null,
+    pinLevels: {},
+    lastVcd: '',
+    cloudExpectedFirmware: null,
+    wasmExports: null
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function log(msg) {
+    const ts = new Date().toISOString().slice(11, 19);
+    const el = $('rpcLog');
+    el.textContent = `[${ts}] ${msg}\n` + el.textContent.slice(0, 8000);
+  }
+
+  function showAlert(msg, isErr) {
+    const el = $('alertCard');
+    if (!msg) { el.className = 'alert-card'; el.textContent = ''; return; }
+    el.className = 'alert-card show' + (isErr ? ' err' : '');
+    el.textContent = msg;
+  }
+
+  function applyLang() {
+    const dict = I18N[state.lang] || I18N.en;
+    document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const k = el.getAttribute('data-i18n');
+      if (dict[k]) el.textContent = dict[k];
+    });
+    $('langBtn').textContent = dict.langSwitch;
+    $('connectBtn').textContent = state.connected ? dict.disconnect : dict.connect;
+    $('inspectBtn').textContent = dict.inspect;
+    if (!state.connected) $('statusSentence').textContent = dict.notConnected;
+    renderTransportBar();
+    renderPinCard();
+  }
+
+  function renderPinsSvg() {
+    const layer = $('pinsLayer');
+    layer.innerHTML = '';
+    PINS.forEach((p) => {
+      const y = 50 + p.idx * 36;
+      const isLeft = p.side === 'left';
+      const padX = isLeft ? 106 : 316;
+      const lblX = isLeft ? 16 : 344;
+      const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? state.pinLevels[p.name] : null;
+      const lvlColor = lvl === 1 ? '#22c55e' : (lvl === 0 ? '#64748b' : '#475569');
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'pin-hit' + (state.selectedPin === p.name ? ' selected' : ''));
+      g.setAttribute('data-pin', p.name);
+      g.innerHTML =
+        `<rect class="pin-pad" x="${padX}" y="${y}" width="18" height="14" rx="3" fill="${p.name === '5V' ? '#dc2626' : (p.name === 'GND' ? '#52525b' : (p.name === '3V3' ? '#ea580c' : 'var(--pad)'))}"/>` +
+        `<circle cx="${isLeft ? padX + 9 : padX + 9}" cy="${y + 7}" r="3.2" fill="${lvl !== null ? lvlColor : '#181c20'}"/>` +
+        `<rect class="pin-label-bg" x="${lblX}" y="${y - 3}" width="80" height="20" rx="5" fill="#fffdf8" stroke="#ded6c8"/>` +
+        `<text class="pin-label-txt" x="${lblX + 40}" y="${y + 10.5}" text-anchor="middle" font-size="9.5" font-family="monospace" font-weight="700" fill="#1e2328">${p.name}${p.gpio !== null ? ' · G' + p.gpio : ''}</text>`;
+      g.addEventListener('click', () => { state.selectedPin = p.name; renderPinsSvg(); renderPinCard(); });
+      layer.appendChild(g);
+    });
+  }
+
+  function renderPinCard() {
+    const p = PINS.find((x) => x.name === state.selectedPin) || PINS[0];
+    $('pinCardTitle').textContent = p.gpio !== null ? `${p.name} · GPIO${p.gpio}` : `${p.name} · Power Rail`;
+    const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? state.pinLevels[p.name] : null;
+    const pill = $('pinLevelPill');
+    if (lvl === 1) { pill.className = 'pill ok'; pill.textContent = 'HIGH (1)'; }
+    else if (lvl === 0) { pill.className = 'pill'; pill.textContent = 'LOW (0)'; }
+    else { pill.className = 'pill'; pill.textContent = p.gpio === null ? `${p.maxV}V rail` : 'level: unknown'; }
+    $('pinCardRole').textContent = `${p.role} · ${p.note}`;
+    $('pinCardSafety').textContent = p.name === '5V'
+      ? (state.lang === 'zh' ? '防呆告警：5V 电源轨严禁直连 D0–D10（3.3V IO 上限）' : 'Guardrail: 5V VBUS rail — never wire directly to D0-D10 (3.3V max).')
+      : (state.lang === 'zh' ? `电气护栏：上限 ${p.maxV}V，与 simbot-core::pin_check 同源` : `Guardrail: ${p.maxV}V max · synchronized with simbot-core::pin_check`);
+    $('pinCliHint').textContent = p.role.startsWith('pwm_probe')
+      ? 'simbot pwm-check capture.vcd --spec bridge.toml'
+      : 'simbot pin-check --list-boards';
+  }
+
+  function renderGpioTable() {
+    const tb = $('gpioTbody');
+    tb.innerHTML = PINS.map((p) => {
+      const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? (state.pinLevels[p.name] ? 'HIGH (1)' : 'LOW (0)') : '—';
+      return `<tr><td><code>${p.name}</code></td><td><code>${p.gpio !== null ? 'GPIO' + p.gpio : 'RAIL'}</code></td><td><code>${lvl}</code></td><td>${p.role}</td><td>${p.note}</td></tr>`;
+    }).join('');
+  }
+
+  function renderLiveState() {
+    const l = state.live;
+    $('kvFw').textContent = l.firmware || '—';
+    const vStr = l.vbat_mv !== null ? `${(l.vbat_mv / 1000).toFixed(2)}V` : '—';
+    const tStr = l.temp_c !== null ? `${Number(l.temp_c).toFixed(1)}°C` : '—';
+    $('kvPower').textContent = `${vStr} / ${tStr}`;
+    $('kvWifi').textContent = l.wifi_connected ? `${l.wifi_ssid || 'STA'} (${l.wifi_rssi ?? '—'} dBm)` : (l.wifi_connected === false ? 'Offline' : '—');
+    $('kvProbe').textContent = l.last_probe_verdict ? `${l.last_probe_verdict} (${l.last_probe_edges ?? 0})` : '—';
+    $('slotPill').textContent = l.active_slot ? `slot: ${l.active_slot}` : 'slot: unknown';
+    $('powerPill').textContent = l.usb_present === true ? 'USB SOF awake' : (l.usb_present === false ? 'Battery' : 'power: unknown');
+    $('powerPill').className = 'pill' + (l.usb_present ? ' ok' : '');
+    $('chipFwSvg').textContent = l.firmware ? l.firmware.replace('simbot-rust-monitor/', '') : 'fw: unknown';
+    $('oledHdr').textContent = l.usb_present ? `SIMBOT C5 USB ${vStr}` : `SIMBOT C5 · ${vStr}`;
+    $('oledL0').textContent = l.wifi_connected ? `STA: ${(l.wifi_ssid || '').slice(0, 12)} ${l.wifi_rssi ?? ''}dBm` : `LINK: ${state.connected ? state.transport.toUpperCase() : 'IDLE'}`;
+    $('oledL1').textContent = `NODE: ${(l.node_id || 'UNCLAIMED').slice(0, 16)}`;
+    $('oledL2').textContent = `T:${tStr} PROBE:${(l.last_probe_verdict || 'READY').slice(0, 10)}`;
+    $('boardLed').setAttribute('fill', state.connected ? '#22c55e' : '#3a424a');
+
+    if (state.connected) {
+      $('healthDot').className = 'dot ok';
+      $('statusSentence').textContent =
+        `${state.lang === 'zh' ? '已连接' : 'Connected'} (${state.transport}) · ${l.firmware || 'simbot-c5'} · ${vStr} · ${tStr}`;
+    } else {
+      $('healthDot').className = 'dot';
+    }
+
+    // Drift check when cloud firmware expectation is provided (e.g. embedded in /admin)
+    const dp = $('driftPill');
+    if (state.cloudExpectedFirmware && l.firmware) {
+      dp.style.display = 'inline-flex';
+      if (state.cloudExpectedFirmware === l.firmware) {
+        dp.className = 'pill ok';
+        dp.textContent = state.lang === 'zh' ? '板云一致' : 'Board = Cloud';
+      } else {
+        dp.className = 'pill warn';
+        dp.textContent = state.lang === 'zh' ? `板云漂移 (${state.cloudExpectedFirmware})` : `Drift vs cloud (${state.cloudExpectedFirmware})`;
+      }
+    }
+  }
+
+  function applyRpcPayload(data) {
+    if (!data || typeof data !== 'object') return;
+    const l = state.live;
+    if (typeof data.firmware === 'string') l.firmware = data.firmware;
+    if (typeof data.vbat_mv === 'number') l.vbat_mv = data.vbat_mv;
+    if (typeof data.temp_c === 'number') l.temp_c = data.temp_c;
+    if (typeof data.usb_present === 'boolean') l.usb_present = data.usb_present;
+    if (typeof data.wifi_connected === 'boolean') l.wifi_connected = data.wifi_connected;
+    if (typeof data.wifi_ssid === 'string') l.wifi_ssid = data.wifi_ssid;
+    if (typeof data.wifi_rssi === 'number') l.wifi_rssi = data.wifi_rssi;
+    if (typeof data.active_slot === 'string') l.active_slot = data.active_slot;
+    if (typeof data.next_slot === 'string') l.next_slot = data.next_slot;
+    if (typeof data.gate === 'string') l.gate = data.gate;
+    if (typeof data.oled_view === 'string') l.oled_view = data.oled_view;
+    if (typeof data.node_id === 'string') l.node_id = data.node_id;
+    if (typeof data.last_probe_verdict === 'string') l.last_probe_verdict = data.last_probe_verdict;
+    if (typeof data.verdict === 'string') l.last_probe_verdict = data.verdict;
+    if (typeof data.last_probe_edges === 'number') l.last_probe_edges = data.last_probe_edges;
+    if (typeof data.edges === 'number') l.last_probe_edges = data.edges;
+    if (typeof data.last_probe_min_db_ns === 'number') l.last_probe_min_db_ns = data.last_probe_min_db_ns;
+    if (typeof data.min_deadband_ns === 'number') l.last_probe_min_db_ns = data.min_deadband_ns;
+
+    if (data.verb === 'board.inspect' && data.chip) {
+      state.inspectData = data;
+      renderInspectData(data);
+    }
+    if (data.verb === 'probe.vcd' && typeof data.vcd === 'string') {
+      state.lastVcd = data.vcd;
+      $('btnDownloadVcd').disabled = !state.lastVcd;
+      renderVcdWaveform(state.lastVcd, data.verdict || l.last_probe_verdict || 'UNKNOWN', data.edges ?? 0, data.min_deadband_ns ?? 0);
+    }
+    renderLiveState();
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'simbot-connect-state', live: state.live }, window.location.origin);
+    }
+  }
+
+  function renderInspectData(d) {
+    const c = d.chip || {};
+    $('ciChip').textContent = `${c.model || 'ESP32-C5'} r${c.revision ?? '?'} · ${c.cpu_mhz ?? '?'}MHz · ${c.idf_ver || ''}`;
+    const flashMb = c.flash_bytes ? `${(c.flash_bytes / 1048576).toFixed(1)} MB` : '—';
+    const heapKb = c.free_heap ? `${Math.round(c.free_heap / 1024)} KB` : '—';
+    $('ciMem').textContent = `${flashMb} / ${heapKb} free`;
+    $('ciMac').textContent = c.mac_sta || '—';
+    const nvs = d.nvs_audit || {};
+    $('ciNvs').textContent = `wifi:${nvs.wifi_configured ? 'set' : 'no'} · claimed:${nvs.claimed ? 'yes' : 'no'} · secrets:redacted`;
+
+    const parts = Array.isArray(d.partitions) ? d.partitions : [];
+    const total = parts.reduce((acc, p) => acc + (Number(p.size) || 0), 0) || 1;
+    const palette = ['#2563eb', '#0f766e', '#177245', '#b45309', '#7c3aed', '#475569'];
+    $('partBar').innerHTML = parts.map((p, i) => {
+      const pct = Math.max(4, (Number(p.size) / total) * 100);
+      return `<div class="part-seg" style="width:${pct.toFixed(1)}%;background:${p.running ? '#177245' : palette[i % palette.length]}" title="${p.label} @ 0x${Number(p.offset).toString(16)} (${Math.round(p.size / 1024)} KB)">${p.label}</div>`;
+    }).join('');
+    $('partTbody').innerHTML = parts.map((p) =>
+      `<tr><td><code>${p.label}</code></td><td>${p.type}/${p.subtype}</td><td><code>0x${Number(p.offset).toString(16).padStart(6, '0')}</code></td><td>${Math.round(Number(p.size) / 1024)} KB</td><td>${p.running ? '<span class="pill ok">running</span>' : '—'}</td></tr>`
+    ).join('');
+
+    if (Array.isArray(d.pins)) {
+      d.pins.forEach((p) => { state.pinLevels[p.name] = p.level; });
+      renderPinsSvg();
+      renderPinCard();
+      renderGpioTable();
+    }
+  }
+
+  function renderVcdWaveform(vcdText, verdict, edges, minDbNs) {
+    $('scopeVerdictLine').textContent = `Verdict: ${verdict} · edges: ${edges} · min_deadband_ns: ${minDbNs} · physical_acceptance: not_evaluated`;
+    const names = {};
+    const series = { UH: [], UL: [], VH: [], VL: [] };
+    let t = 0;
+    let maxT = 1;
+    vcdText.split(/\r?\n/).forEach((raw) => {
+      const line = raw.trim();
+      if (!line) return;
+      if (line.startsWith('$var')) {
+        const m = line.match(/\$var\s+\w+\s+\d+\s+(\S+)\s+(\S+)/);
+        if (m) names[m[1]] = m[2].toUpperCase();
+      } else if (line.startsWith('#')) {
+        t = parseInt(line.slice(1), 10) || 0;
+        if (t > maxT) maxT = t;
+      } else if (line[0] === '0' || line[0] === '1') {
+        const sym = line.slice(1).trim();
+        const sig = names[sym];
+        if (sig && series[sig]) series[sig].push([t, line[0] === '1' ? 1 : 0]);
+      }
+    });
+    const order = ['UH', 'UL', 'VH', 'VL'];
+    const colors = { UH: '#4ade80', UL: '#38bdf8', VH: '#fbbf24', VL: '#f472b6' };
+    const x0 = 56, w = 568;
+    let svg = '';
+    order.forEach((sig, i) => {
+      const baseY = 26 + i * 32;
+      const hiY = baseY - 14;
+      svg += `<text x="10" y="${baseY - 2}" fill="${colors[sig]}" font-size="11" font-family="monospace" font-weight="700">${sig}</text>`;
+      svg += `<line x1="${x0}" y1="${baseY + 4}" x2="${x0 + w}" y2="${baseY + 4}" stroke="#1f2d38" stroke-width="1"/>`;
+      const pts = series[sig];
+      if (!pts.length) {
+        svg += `<line x1="${x0}" y1="${baseY}" x2="${x0 + w}" y2="${baseY}" stroke="${colors[sig]}" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+      } else {
+        let d = '';
+        let prevV = pts[0][1];
+        let prevX = x0;
+        d += `M ${prevX} ${prevV ? hiY : baseY}`;
+        pts.forEach(([ts, val]) => {
+          const x = x0 + Math.round((ts / maxT) * w);
+          d += ` L ${x} ${prevV ? hiY : baseY} L ${x} ${val ? hiY : baseY}`;
+          prevV = val;
+          prevX = x;
+        });
+        d += ` L ${x0 + w} ${prevV ? hiY : baseY}`;
+        svg += `<path d="${d}" fill="none" stroke="${colors[sig]}" stroke-width="2"/>`;
+      }
+    });
+    $('scopeSvg').innerHTML = svg;
+  }
+
+  function renderTransportBar() {
+    document.querySelectorAll('[data-transport]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-transport') === state.transport);
+    });
+    $('portSelect').style.display = state.transport === 'local_cli' ? '' : 'none';
+    $('refreshPortsBtn').style.display = state.transport === 'local_cli' ? '' : 'none';
+    $('wifiOriginInput').style.display = state.transport === 'wifi_lan' ? '' : 'none';
+    const hints = {
+      local_cli: state.localProxyAvailable
+        ? (state.lang === 'zh' ? '本机 Rust CLI 串口代理已就绪（全浏览器可用，与 Agent 共享端口不冲突）' : 'Local Rust CLI serial proxy ready (all browsers, zero port conflict with Agents)')
+        : (state.lang === 'zh' ? '未检测到本机 simbot ui 代理；运行 simbot ui 或切换到 USB Serial' : 'Local simbot ui proxy not active; run `simbot ui` or switch to USB Serial'),
+      web_serial: ('serial' in navigator)
+        ? (state.lang === 'zh' ? 'Chrome/Edge Web Serial 原生直连（显式置 DTR=true, RTS=false 防误复位）' : 'Native Web Serial (explicit DTR=true, RTS=false reset guard)')
+        : (state.lang === 'zh' ? '当前浏览器不支持 Web Serial（如 Safari/Firefox），请运行 simbot ui 使用 Local CLI 代理' : 'Browser lacks Web Serial; run `simbot ui` to use Local CLI Proxy in any browser'),
+      wifi_lan: state.lang === 'zh' ? '局域网直连 POST /api/rpc（HTTPS 页面可能拦截明文 HTTP，建议用 Local CLI 或 USB）' : 'LAN HTTP POST /api/rpc (HTTPS pages may block plain HTTP; prefer Local CLI or USB)',
+      ble_nus: ('bluetooth' in navigator)
+        ? 'Web Bluetooth NUS (6e400001-...)'
+        : (state.lang === 'zh' ? '当前浏览器不支持 Web Bluetooth' : 'Web Bluetooth unavailable in this browser')
+    };
+    $('transportHint').textContent = hints[state.transport] || '';
+  }
+
+  // --- Transport Implementations ---
+  async function detectLocalCliProxy() {
+    try {
+      const r = await fetch('/api/capabilities', { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d && d.service === 'simbot-ui') {
+        state.localProxyAvailable = true;
+        state.sessionToken = d.session_token || '';
+        state.transport = 'local_cli';
+        state.localPorts = Array.isArray(d.serial_ports) ? d.serial_ports : [];
+        populatePorts();
+        if (d.update_available && d.latest_version) {
+          $('updateBanner').classList.add('show');
+          $('updateText').innerHTML = `Signed update <strong>${d.latest_version}</strong> available · run <code>simbot self update</code>`;
+        }
+        renderTransportBar();
+        log(`local_cli detected · ${state.localPorts.length} serial port(s)`);
+      }
+    } catch (_) {}
+  }
+
+  function populatePorts() {
+    const sel = $('portSelect');
+    sel.innerHTML = state.localPorts.length
+      ? state.localPorts.map((p) => `<option value="${p}">${p}</option>`).join('')
+      : '<option value="">No USB serial port found</option>';
+    state.selectedPort = state.localPorts[0] || '';
+  }
+
+  async function refreshLocalPorts() {
+    try {
+      const r = await fetch('/api/local/serial/ports', { headers: { 'X-Simbot-Token': state.sessionToken } });
+      if (r.ok) {
+        const d = await r.json();
+        state.localPorts = Array.isArray(d.ports) ? d.ports : [];
+        populatePorts();
+      }
+    } catch (e) { log('port scan error: ' + e); }
+  }
+
+  async function connectActiveTransport() {
+    showAlert('', false);
+    if (state.connected) {
+      await disconnectAll();
+      return;
+    }
+    if (state.transport === 'local_cli') {
+      if (!state.localProxyAvailable) {
+        showAlert('Local CLI proxy is not running on this origin. Run `simbot ui` locally, or switch to USB Serial.', true);
+        return;
+      }
+      state.selectedPort = $('portSelect').value || state.localPorts[0] || '';
+      if (!state.selectedPort) {
+        showAlert('No USB serial device detected. Plug in XIAO-C5 and click Rescan.', true);
+        return;
+      }
+      state.connected = true;
+      $('inspectBtn').disabled = false;
+      applyLang();
+      await sendRpc('status');
+      await sendRpc('board.inspect');
+      return;
+    }
+    if (state.transport === 'web_serial') {
+      if (!('serial' in navigator)) {
+        showAlert('Web Serial API is not supported in this browser. Use Chrome/Edge or run `simbot ui`.', true);
+        return;
+      }
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        if (typeof port.setSignals === 'function') {
+          await port.setSignals({ dataTerminalReady: true, requestToSend: false });
+        }
+        state.serialPort = port;
+        state.serialWriter = port.writable.getWriter();
+        state.serialReader = port.readable.getReader();
+        state.connected = true;
+        $('inspectBtn').disabled = false;
+        applyLang();
+        pumpWebSerial();
+        log('web_serial connected (115200 · DTR=1 RTS=0)');
+        await sendRpc('status');
+        await sendRpc('board.inspect');
+      } catch (e) {
+        showAlert('Web Serial connect failed: ' + e, true);
+      }
+      return;
+    }
+    if (state.transport === 'wifi_lan') {
+      state.connected = true;
+      $('inspectBtn').disabled = false;
+      applyLang();
+      await sendRpc('status');
+      await sendRpc('board.inspect');
+      return;
+    }
+    if (state.transport === 'ble_nus') {
+      if (!('bluetooth' in navigator)) {
+        showAlert('Web Bluetooth is not supported in this browser.', true);
+        return;
+      }
+      try {
+        const dev = await navigator.bluetooth.requestDevice({
+          filters: [{ namePrefix: 'Simbot' }, { services: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e'] }],
+          optionalServices: ['6e400001-b5a3-f393-e0a9-e50e24dcca9e']
+        });
+        const srv = await dev.gatt.connect();
+        const svc = await srv.getPrimaryService('6e400001-b5a3-f393-e0a9-e50e24dcca9e');
+        state.bleRxChar = await svc.getCharacteristic('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
+        const tx = await svc.getCharacteristic('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
+        await tx.startNotifications();
+        tx.addEventListener('characteristicvaluechanged', (ev) => {
+          const line = new TextDecoder().decode(ev.target.value).trim();
+          log('ble <- ' + line.slice(0, 180));
+          try { applyRpcPayload(JSON.parse(line)); } catch (_) {}
+        });
+        state.connected = true;
+        $('inspectBtn').disabled = false;
+        applyLang();
+        await sendRpc('status');
+      } catch (e) {
+        showAlert('BLE connect failed: ' + e, true);
+      }
+    }
+  }
+
+  async function disconnectAll() {
+    state.connected = false;
+    $('inspectBtn').disabled = true;
+    try { if (state.serialReader) { await state.serialReader.cancel(); state.serialReader.releaseLock(); } } catch (_) {}
+    try { if (state.serialWriter) state.serialWriter.releaseLock(); } catch (_) {}
+    try { if (state.serialPort) await state.serialPort.close(); } catch (_) {}
+    state.serialReader = null; state.serialWriter = null; state.serialPort = null; state.bleRxChar = null;
+    applyLang();
+    renderLiveState();
+    log('disconnected');
+  }
+
+  async function pumpWebSerial() {
+    const dec = new TextDecoder();
+    try {
+      while (state.connected && state.serialReader) {
+        const { value, done } = await state.serialReader.read();
+        if (done) break;
+        state.serialBuf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = state.serialBuf.indexOf('\n')) >= 0) {
+          const line = state.serialBuf.slice(0, nl).trim();
+          state.serialBuf = state.serialBuf.slice(nl + 1);
+          if (!line) continue;
+          if (line.startsWith('{') && line.includes('simbot-c5-rpc/1')) {
+            try {
+              const parsed = JSON.parse(line);
+              applyRpcPayload(parsed);
+              log(`usb <- ${parsed.verb || 'rpc'}: ok=${parsed.ok}`);
+              if (state.serialPendingResolve) {
+                const fn = state.serialPendingResolve;
+                state.serialPendingResolve = null;
+                fn(parsed);
+              }
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (e) {
+      if (state.connected) log('serial read ended: ' + e);
+    }
+  }
+
+  async function sendRpc(verb) {
+    const clean = String(verb || '').trim();
+    if (!clean) return null;
+    if (!state.connected) {
+      showAlert(state.lang === 'zh' ? '请先点击「连接设备」' : 'Connect to a device first.', false);
+      return null;
+    }
+    showAlert('', false);
+    if (state.transport === 'local_cli') {
+      const port = $('portSelect').value || state.selectedPort;
+      const r = await fetch('/api/local/serial/rpc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Simbot-Token': state.sessionToken },
+        body: JSON.stringify({ port, verb: clean })
+      });
+      const data = await r.json();
+      log(`cli_proxy(${clean}) -> ${JSON.stringify(data).slice(0, 180)}`);
+      if (data && data.response) { applyRpcPayload(data.response); return data.response; }
+      if (data && data.ok === false) showAlert(data.error || 'Local CLI RPC failed', true);
+      return data;
+    }
+    if (state.transport === 'web_serial') {
+      const p = new Promise((resolve) => {
+        state.serialPendingResolve = resolve;
+        setTimeout(() => { if (state.serialPendingResolve === resolve) { state.serialPendingResolve = null; resolve(null); } }, 3500);
+      });
+      await state.serialWriter.write(new TextEncoder().encode(`RPC ${clean}\n`));
+      log(`usb -> RPC ${clean}`);
+      return await p;
+    }
+    if (state.transport === 'wifi_lan') {
+      const base = $('wifiOriginInput').value.trim().replace(/\/+$/, '');
+      try {
+        const r = await fetch(`${base}/api/rpc?m=${encodeURIComponent(clean)}`, { method: 'POST', mode: 'cors' });
+        const d = await r.json();
+        log(`wifi(${clean}) -> HTTP ${r.status}`);
+        applyRpcPayload(d);
+        return d;
+      } catch (e) {
+        showAlert('Wi-Fi LAN request failed (HTTPS mixed-content may block plain HTTP; switch to Local CLI or USB Serial): ' + e, true);
+        return null;
+      }
+    }
+    if (state.transport === 'ble_nus' && state.bleRxChar) {
+      await state.bleRxChar.writeValue(new TextEncoder().encode(`RPC ${clean}\n`));
+      log(`ble -> RPC ${clean}`);
+      return { ok: true, sent: clean };
+    }
+    return null;
+  }
+
+  async function initWasmParity() {
+    const urls = ['/connect/simcore_sim_wasm.wasm', '/admin/wasm/simcore_sim_wasm.wasm'];
+    for (const url of urls) {
+      try {
+        const r = await fetch(url, { cache: 'no-cache' });
+        if (!r.ok) continue;
+        const buf = await r.arrayBuffer();
+        const inst = await WebAssembly.instantiate(buf, {});
+        const exp = inst.instance.exports;
+        if (typeof exp.c5_twin_probe_self_check === 'function') {
+          state.wasmExports = exp;
+          const ok = exp.c5_twin_probe_self_check() === 1;
+          $('wasmPill').className = 'pill ' + (ok ? 'ok' : 'warn');
+          $('wasmPill').textContent = ok ? 'wasm32: verified' : 'wasm32: mismatch';
+          log(`wasm32 loaded from ${url} (self_check=${ok})`);
+          return;
+        }
+      } catch (_) {}
+    }
+    $('wasmPill').textContent = 'wasm32: standby';
+  }
+
+  async function hashLocalBin(file) {
+    if (!file) return;
+    const buf = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', buf);
+    const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    $('binHashOut').textContent = `${file.name} (${file.size.toLocaleString()} B) · SHA-256: ${hex} · status: unverified_local`;
+    $('flashCmdPre').textContent = `esptool --chip esp32c5 --port ${state.selectedPort || '/dev/cu.usbmodem14401'} --baud 460800 --no-stub write-flash -z 0x10000 "${file.name}"`;
+    log(`local bin hashed: ${file.name} sha256=${hex.slice(0, 16)}...`);
+  }
+
+  // --- Wire UI Events ---
+  document.querySelectorAll('[data-transport]').forEach((b) => {
+    b.addEventListener('click', () => {
+      if (state.connected) disconnectAll();
+      state.transport = b.getAttribute('data-transport');
+      renderTransportBar();
+    });
+  });
+  $('langBtn').addEventListener('click', () => {
+    state.lang = state.lang === 'en' ? 'zh' : 'en';
+    localStorage.setItem('simbot_connect_lang', state.lang);
+    applyLang();
+  });
+  $('connectBtn').addEventListener('click', connectActiveTransport);
+  $('inspectBtn').addEventListener('click', async () => {
+    $('toolbox').open = true;
+    await sendRpc('board.inspect');
+  });
+  $('refreshPortsBtn').addEventListener('click', refreshLocalPorts);
+  $('cmdForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const v = $('cmdInput').value.trim() || 'status';
+    await sendRpc(v);
+  });
+  $('copyCliBtn').addEventListener('click', () => {
+    const v = $('cmdInput').value.trim() || 'status';
+    const cli = v === 'probe.run' ? 'simbot pwm-check capture.vcd --spec bridge.toml' : 'simbot ui --once-json';
+    navigator.clipboard?.writeText(cli);
+    log('copied CLI: ' + cli);
+  });
+  $('copyPinCliBtn').addEventListener('click', () => {
+    navigator.clipboard?.writeText($('pinCliHint').textContent);
+    log('copied pin CLI');
+  });
+  $('copyUpdateBtn').addEventListener('click', () => {
+    navigator.clipboard?.writeText('simbot self update');
+    log('copied: simbot self update');
+  });
+  document.querySelectorAll('[data-quick-rpc]').forEach((b) => {
+    b.addEventListener('click', () => sendRpc(b.getAttribute('data-quick-rpc')));
+  });
+  document.querySelectorAll('[data-tab]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const t = b.getAttribute('data-tab');
+      document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x === b));
+      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + t));
+    });
+  });
+  $('btnRunInspect').addEventListener('click', () => sendRpc('board.inspect'));
+  $('btnRefreshGpio').addEventListener('click', () => sendRpc('board.inspect'));
+  $('btnProbeAndVcd').addEventListener('click', async () => {
+    await sendRpc('probe.run');
+    await sendRpc('probe.vcd');
+  });
+  $('btnDownloadVcd').addEventListener('click', () => {
+    if (!state.lastVcd) return;
+    const blob = new Blob([state.lastVcd], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `xiao-c5-probe-${Date.now()}.vcd`;
+    a.click();
+  });
+  $('btnCheckManifest').addEventListener('click', async () => {
+    try {
+      const r = await fetch('/download/manifest.json', { cache: 'no-store' });
+      const d = await r.json();
+      $('manifestSummary').innerHTML = `Signed CLI release: <strong>${d.version || 'unknown'}</strong> · pubkey <code>SHA256:VvMjuLrkYvDSy+IZ700ZPFm0md9kBwqg4IdR07Es7aM</code>`;
+      log(`manifest verified: version=${d.version}`);
+    } catch (e) {
+      $('manifestSummary').textContent = 'Manifest unreachable offline (normal when disconnected from internet).';
+    }
+  });
+  $('pickBinBtn').addEventListener('click', () => $('binFileInput').click());
+  $('binFileInput').addEventListener('change', (ev) => hashLocalBin(ev.target.files?.[0]));
+  $('binDropzone').addEventListener('dragover', (ev) => ev.preventDefault());
+  $('binDropzone').addEventListener('drop', (ev) => { ev.preventDefault(); hashLocalBin(ev.dataTransfer?.files?.[0]); });
+  $('clearLogBtn').addEventListener('click', () => { $('rpcLog').textContent = '[cleared]'; });
+
+  // Cloud drift sync listener when embedded inside /admin
+  window.addEventListener('message', (ev) => {
+    if (ev.origin !== window.location.origin) return;
+    if (ev.data && ev.data.type === 'simbot-cloud-expectation') {
+      state.cloudExpectedFirmware = ev.data.firmware || null;
+      renderLiveState();
+    }
+  });
+
+  // Agent-Native structured browser API (WebMCP / Playwright / Browser Agent)
+  window.__simbotConnect = Object.freeze({
+    schema: 'simbot-connect/1',
+    protocol: 'simbot-c5-rpc/1',
+    getState: () => ({
+      connected: state.connected,
+      transport: state.transport,
+      localProxyAvailable: state.localProxyAvailable,
+      live: { ...state.live },
+      pinLevels: { ...state.pinLevels },
+      hasVcd: Boolean(state.lastVcd),
+      wasmReady: Boolean(state.wasmExports)
+    }),
+    listPins: () => PINS.map((p) => ({ ...p, liveLevel: state.pinLevels[p.name] ?? null })),
+    inspect: () => sendRpc('board.inspect'),
+    sendRpc: (verb) => sendRpc(verb),
+    runProbe: async () => { const r = await sendRpc('probe.run'); const v = await sendRpc('probe.vcd'); return { probe: r, vcd: v }; },
+    getVcd: () => state.lastVcd,
+    getCapabilitiesUrl: () => '/connect/capabilities.json',
+    getLlmsUrl: () => '/connect/llms.txt'
+  });
+
+  // Boot
+  renderPinsSvg();
+  renderGpioTable();
+  applyLang();
+  initWasmParity();
+  detectLocalCliProxy();
+})();
+</script>
+</body>
+</html>

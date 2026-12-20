@@ -1,0 +1,47 @@
+# Simbot Connect (Open-Source, Zero-Login, Agent-Native Hardware Workbench)
+
+schema: simbot-connect/1
+protocol: simbot-c5-rpc/1
+license: MIT OR Apache-2.0
+source: https://github.com/tokencube/simbot (oss/simbot/web/connect/)
+auth_required: false
+cloud_upload_default: false
+
+## What This Endpoint Is
+`/connect` is a 100% client-side, zero-login hardware workbench for XIAO ESP32-C5 and Simbot Shan IO devices.
+The exact same open-source bundle runs in three places:
+1. Online zero-install: `https://simbot.io/connect` (Web Serial / BLE / Wi-Fi LAN)
+2. Local offline single binary: `simbot ui` at `http://127.0.0.1:18420/` (Rust native USB serial proxy + same embedded UI; works in Chrome, Safari, and Firefox without port contention between browser and AI Agents)
+3. Authenticated fleet console: `https://simbot.io/admin` (adds private cloud drift comparison on top of the same twin)
+
+## Machine-Readable Endpoints
+- `GET /connect/capabilities.json` — Structured transport matrix, `simbot-c5-rpc/1` verb schema, XIAO ESP32-C5 14-pin electrical limits, and CLI parity table
+- `GET /connect/llms.txt` — This document (also returned on `GET /connect` with `Accept: text/markdown`)
+- `GET /download/manifest.json` — Ed25519-signed CLI release manifest (`SHA256:VvMjuLrkYvDSy+IZ700ZPFm0md9kBwqg4IdR07Es7aM`)
+
+## Unified RPC Verbs (`simbot-c5-rpc/1`)
+Every verb uses the same JSON envelope over USB Serial (`RPC <verb>`), Local CLI Proxy (`POST /api/local/serial/rpc` with `X-Simbot-Token`), and Wi-Fi LAN (`POST /api/rpc?m=<verb>`):
+- `ping` — Read-only heartbeat, firmware version, uptime, USB SOF presence
+- `status` — Full telemetry snapshot (battery mV, temperature C, Wi-Fi RSSI, OTA slot & gate, OLED view, last probe verdict)
+- `board.inspect` — Read-only hardware inspection: chip info, Flash size, real partition table (`nvs`/`ota_0`/`ota_1`), non-secret NVS audit, and live logic levels for all 11 signal GPIOs
+- `probe.run` — 4-channel high-Z read-only PWM capture on `D0–D3` (`UH/UL/VH/VL`) with deadband safety verdict
+- `probe.vcd` — Export last PWM capture as IEEE 1364 `.vcd` text inside JSON
+- `beep` — Play status chime on `D10 (GPIO10)` passive buzzer
+- `say` — Play 8 kHz PCM voice prompt on `D10 (GPIO10)` passive buzzer
+- `card.ack` — Dismiss active OLED card back to CalmHome
+
+## Equivalent Headless CLI Commands
+Install signed single binary:
+```sh
+curl -fsSL https://simbot.io/install/simbot.sh | sh
+```
+Run locally:
+- `simbot ui` — Launch offline `/connect` UI + token-protected USB serial proxy at `http://127.0.0.1:18420/`
+- `simbot self update --check` — Verify latest Ed25519-signed release without modifying local binary
+- `simbot pin-check --list-boards` — Check built-in 3.3V / strapping / BKIN electrical rules
+- `simbot pwm-check capture.vcd --spec bridge.toml` — Offline gate-drive shoot-through and deadband verifier
+
+## Safety Rules
+- Missing or unmeasured hardware values remain `unknown` (never faked as passing).
+- Read-only inspection requires no confirmation; flashing firmware, writing NVS/Wi-Fi, or actuating motors requires explicit human confirmation.
+- Software checks never replace physical bench acceptance (`physical_acceptance: not_evaluated`).

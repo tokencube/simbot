@@ -14,6 +14,8 @@ pub mod net;
 pub mod pin_check;
 pub mod pwm;
 #[doc(hidden)]
+pub mod self_update;
+#[doc(hidden)]
 pub mod sha256;
 #[doc(hidden)]
 pub mod trust;

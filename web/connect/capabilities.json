@@ -1,0 +1,83 @@
+{
+  "ok": true,
+  "schema": "simbot-connect/1",
+  "protocol": "simbot-c5-rpc/1",
+  "license": "MIT OR Apache-2.0",
+  "auth_required": false,
+  "cloud_upload_default": false,
+  "source_repo": "https://github.com/tokencube/simbot",
+  "transports": [
+    {
+      "id": "local_cli",
+      "label": "Local CLI Proxy",
+      "browser_support": "all (Chrome, Safari, Firefox)",
+      "agent_shared_serial": true,
+      "csrf_protection": "127.0.0.1 bind + per-launch 256-bit X-Simbot-Token + strict Origin",
+      "endpoints": {
+        "ports": "GET /api/local/serial/ports",
+        "rpc": "POST /api/local/serial/rpc"
+      }
+    },
+    {
+      "id": "web_serial",
+      "label": "USB Web Serial",
+      "browser_support": "Chromium (Chrome, Edge, Arc, Brave)",
+      "baud_rate": 115200,
+      "reset_guard": "explicit DTR=true, RTS=false after open"
+    },
+    {
+      "id": "wifi_lan",
+      "label": "Wi-Fi LAN HTTP",
+      "browser_support": "all (subject to HTTPS mixed-content policy)",
+      "endpoint": "POST http://<device-ip>/api/rpc?m=<verb>"
+    },
+    {
+      "id": "ble_nus",
+      "label": "Bluetooth LE NUS",
+      "browser_support": "Chromium Web Bluetooth",
+      "service_uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+    }
+  ],
+  "rpc_verbs": [
+    { "verb": "ping", "read_only": true, "summary": "Heartbeat, firmware version, uptime, USB SOF presence" },
+    { "verb": "status", "read_only": true, "summary": "Full telemetry snapshot, OTA slots, OLED view, last probe verdict" },
+    { "verb": "board.inspect", "read_only": true, "summary": "Chip info, Flash size, live partition table, redacted NVS audit, 11-pin live GPIO levels" },
+    { "verb": "probe.run", "read_only": true, "summary": "High-Z 4-channel PWM deadband capture on D0-D3 (UH/UL/VH/VL)" },
+    { "verb": "probe.vcd", "read_only": true, "summary": "Export last PWM capture as IEEE 1364 VCD text" },
+    { "verb": "beep", "read_only": false, "confirm_required": false, "summary": "Play status chime on D10 (GPIO10) passive buzzer" },
+    { "verb": "say", "read_only": false, "confirm_required": false, "summary": "Play 8 kHz PCM prompt on D10 (GPIO10) passive buzzer" },
+    { "verb": "card.ack", "read_only": false, "confirm_required": false, "summary": "Dismiss active OLED card back to CalmHome" }
+  ],
+  "boards": [
+    {
+      "id": "xiao-esp32-c5",
+      "name": "Seeed Studio XIAO ESP32-C5",
+      "mcu": "ESP32-C5 (RISC-V, Dual-Band Wi-Fi 6 + BLE 5 + IEEE 802.15.4)",
+      "logic_voltage_v": 3.3,
+      "pins": [
+        { "name": "D0", "side": "left", "gpio": 1, "role": "pwm_probe_uh", "max_v": 3.3, "note": "ADC · LP_IO · 3.3V max · PWM Probe UH" },
+        { "name": "D1", "side": "left", "gpio": 0, "role": "pwm_probe_ul", "max_v": 3.3, "note": "ADC · LP_IO · 3.3V max · PWM Probe UL" },
+        { "name": "D2", "side": "left", "gpio": 25, "role": "pwm_probe_vh", "max_v": 3.3, "note": "ADC · PWM · 3.3V max · PWM Probe VH" },
+        { "name": "D3", "side": "left", "gpio": 26, "role": "pwm_probe_vl", "max_v": 3.3, "note": "ADC · PWM · 3.3V max · PWM Probe VL" },
+        { "name": "D4", "side": "left", "gpio": 23, "role": "oled_sda", "max_v": 3.3, "note": "I2C SDA (OLED) · 3.3V" },
+        { "name": "D5", "side": "left", "gpio": 24, "role": "oled_scl", "max_v": 3.3, "note": "I2C SCL (OLED) · 3.3V" },
+        { "name": "D6", "side": "left", "gpio": 11, "role": "uart_tx", "max_v": 3.3, "note": "UART TX · 3.3V max" },
+        { "name": "5V", "side": "right", "gpio": null, "role": "power_5v", "max_v": 5.0, "note": "USB VBUS 5V rail (never feed into D0-D10)" },
+        { "name": "GND", "side": "right", "gpio": null, "role": "ground", "max_v": 0.0, "note": "Common ground reference" },
+        { "name": "3V3", "side": "right", "gpio": null, "role": "power_3v3", "max_v": 3.3, "note": "Regulated 3.3V output" },
+        { "name": "D10", "side": "right", "gpio": 10, "role": "buzzer_pwm", "max_v": 3.3, "note": "SPI MOSI · Buzzer LEDC PWM (idle LOW 0 mA)" },
+        { "name": "D9", "side": "right", "gpio": 9, "role": "spi_miso", "max_v": 3.3, "note": "SPI MISO · 3.3V max" },
+        { "name": "D8", "side": "right", "gpio": 8, "role": "spi_sck", "max_v": 3.3, "note": "SPI SCK · 3.3V max" },
+        { "name": "D7", "side": "right", "gpio": 12, "role": "uart_rx", "max_v": 3.3, "note": "UART RX · 3.3V max" }
+      ]
+    }
+  ],
+  "cli_parity": {
+    "install": "curl -fsSL https://simbot.io/install/simbot.sh | sh",
+    "local_ui": "simbot ui",
+    "self_update_check": "simbot self update --check",
+    "pwm_verify": "simbot pwm-check capture.vcd --spec bridge.toml",
+    "pin_verify": "simbot pin-check --list-boards"
+  },
+  "release_signing_pubkey_sha256": "SHA256:VvMjuLrkYvDSy+IZ700ZPFm0md9kBwqg4IdR07Es7aM"
+}

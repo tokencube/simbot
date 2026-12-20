@@ -8,7 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
-use crate::{mcap, net, pin_check, pwm, trust, twin, ui};
+use crate::{mcap, net, pin_check, pwm, self_update, trust, twin, ui};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -47,8 +47,13 @@ pub const COMMANDS: &[Cmd] = &[
     },
     Cmd {
         name: "ui",
-        usage: "simbot ui [--port 18420] [--device-url http://HOST] [--iface IF] [--lang zh] [--once-json]",
-        summary: "Local read-only loopback status page",
+        usage: "simbot ui [--port 18420] [--device-url http://HOST] [--iface IF] [--lang zh] [--offline] [--once-json]",
+        summary: "Local offline /connect workbench + token-protected USB serial proxy",
+    },
+    Cmd {
+        name: "self",
+        usage: "simbot self update [--check] [--origin https://HOST]",
+        summary: "Verify Ed25519 + SHA-256 signature and atomically update the single binary",
     },
     Cmd {
         name: "trust",
@@ -169,6 +174,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
         "vd-verify" => cmd_vd_verify(rest),
         "twin-drift" => twin::cmd_twin_drift(rest),
         "ui" => ui::cmd_ui(rest),
+        "self" => self_update::cmd_self(rest),
         "trust" => trust::cmd_trust(rest),
         "doctor" => net::cmd_doctor(rest),
         _ => return false,
