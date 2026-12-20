@@ -40,6 +40,8 @@ struct UiConfig {
     lang_zh: bool,
     once_json: bool,
     offline: bool,
+    rpc_verb: Option<String>,
+    serial_port: Option<String>,
     session_token: String,
     latest_version_hint: Option<String>,
 }
@@ -114,7 +116,9 @@ fn parse_config(args: &[String]) -> UiConfig {
     let lang_zh = parse_flag(args, "--lang").is_some_and(|l| l.to_ascii_lowercase().starts_with("zh"));
     let once_json = args.iter().any(|a| a == "--once-json");
     let offline = args.iter().any(|a| a == "--offline");
-    let latest_version_hint = if offline || once_json {
+    let rpc_verb = parse_flag(args, "--rpc");
+    let serial_port = parse_flag(args, "--serial");
+    let latest_version_hint = if offline || once_json || rpc_verb.is_some() {
         None
     } else {
         fetch_latest_version_hint(&cloud_origin)
@@ -127,6 +131,8 @@ fn parse_config(args: &[String]) -> UiConfig {
         lang_zh,
         once_json,
         offline,
+        rpc_verb,
+        serial_port,
         session_token: generate_session_token(),
         latest_version_hint,
     }
@@ -720,6 +726,37 @@ fn handle_client(mut stream: TcpStream, cfg: &UiConfig) {
 
 pub fn cmd_ui(args: &[String]) {
     let cfg = parse_config(args);
+    if let Some(verb) = cfg.rpc_verb.as_deref() {
+        if !is_safe_rpc_verb(verb) {
+            eprintln!("{{\"ok\":false,\"error\":\"invalid_rpc_verb\"}}");
+            std::process::exit(2);
+        }
+        let ports = list_serial_ports();
+        let chosen = match cfg.serial_port.as_deref() {
+            Some(p) if ports.iter().any(|x| x == p) => p.to_string(),
+            Some(_) => {
+                eprintln!("{{\"ok\":false,\"error\":\"serial_port_not_detected\"}}");
+                std::process::exit(2);
+            }
+            None => match ports.first() {
+                Some(p) => p.clone(),
+                None => {
+                    eprintln!("{{\"ok\":false,\"error\":\"no_usb_serial_device_detected\"}}");
+                    std::process::exit(1);
+                }
+            },
+        };
+        match run_local_serial_rpc(&chosen, verb) {
+            Ok(json) => {
+                println!("{json}");
+                return;
+            }
+            Err(e) => {
+                eprintln!("{{\"ok\":false,\"port\":\"{}\",\"verb\":\"{}\",\"error\":\"{}\"}}", esc_json(&chosen), esc_json(verb), esc_json(&e));
+                std::process::exit(1);
+            }
+        }
+    }
     if cfg.once_json {
         println!("{}", build_capabilities_json(&cfg, false));
         return;

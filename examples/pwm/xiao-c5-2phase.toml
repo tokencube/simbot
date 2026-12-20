@@ -1,0 +1,10 @@
+# Seeed XIAO ESP32-C5 4-channel high-Z pocket PWM probe (D0=UH, D1=UL, D2=VH, D3=VL)
+# Matches firmware `4.3.1+` `RPC probe.run` / `RPC probe.vcd` output.
+low_side_polarity = "active_high"
+min_deadband_ns = 300
+
+[pins]
+uh = "UH"
+ul = "UL"
+vh = "VH"
+vl = "VL"

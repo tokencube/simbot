@@ -47,8 +47,8 @@ pub const COMMANDS: &[Cmd] = &[
     },
     Cmd {
         name: "ui",
-        usage: "simbot ui [--port 18420] [--device-url http://HOST] [--iface IF] [--lang zh] [--offline] [--once-json]",
-        summary: "Local offline /connect workbench + token-protected USB serial proxy",
+        usage: "simbot ui [--port 18420] [--device-url http://HOST] [--iface IF] [--lang zh] [--offline] [--once-json] [--rpc VERB] [--serial DEV]",
+        summary: "Local offline /connect workbench + token-protected USB serial proxy (or one-shot --rpc)",
     },
     Cmd {
         name: "self",
