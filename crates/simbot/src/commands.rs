@@ -8,7 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
-use crate::{net, pwm, trust, twin, ui};
+use crate::{mcap, net, pin_check, pwm, trust, twin, ui};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -22,8 +22,18 @@ pub struct Cmd {
 pub const COMMANDS: &[Cmd] = &[
     Cmd {
         name: "pwm-check",
-        usage: "simbot pwm-check <capture.vcd> --spec <bridge.toml>",
-        summary: "Check a gate-drive capture for shoot-through, unsafe brake idle and short deadband; report the first violating edge",
+        usage: "simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml>",
+        summary: "Stream-check a VCD or Saleae/PulseView CSV gate-drive capture for shoot-through, unsafe idle and short deadband",
+    },
+    Cmd {
+        name: "pin-check",
+        usage: "simbot pin-check <wiring.toml> | --list-boards",
+        summary: "Check board wiring against built-in voltage, capability, strapping and BKIN safety tables",
+    },
+    Cmd {
+        name: "mcap-check",
+        usage: "simbot mcap-check <recording.mcap> [--max-gap-ms MS]",
+        summary: "Stream-check an MCAP v0 recording for framing, IEEE CRC-32, monotonic clock and sensor dropouts",
     },
     Cmd {
         name: "vd-verify",
@@ -154,6 +164,8 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
             }
         }
         "pwm-check" => pwm::cmd_pwm_check(rest),
+        "pin-check" => pin_check::cmd_pin_check(rest),
+        "mcap-check" => mcap::cmd_mcap_check(rest),
         "vd-verify" => cmd_vd_verify(rest),
         "twin-drift" => twin::cmd_twin_drift(rest),
         "ui" => ui::cmd_ui(rest),

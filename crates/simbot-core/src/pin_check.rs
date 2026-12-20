@@ -1,0 +1,481 @@
+//! `#![no_std]` 板级引脚防烧与接线安全核（Benevolent IO A3 自持门禁的板级实例化）。
+//!
+//! 解决硬件工程师与 Agent 最常见的烧板事故：
+//! - 5V 信号灌入 3.3V-only 引脚（如 Seeed XIAO ESP32-C5 全脚 3.3V 上限、STM32F103 ADC 脚非 FT）
+//! - 同一物理引脚重复接线冲突
+//! - 模拟 ADC / 互补半桥 PWM / 硬件刹车 `BKIN` 接到不支持该能力的引脚
+//! - ESP32-C5 启动 Strapping 脚被外部强上下拉导致启动锁死
+//! - 功率半桥声明了互补 PWM 却缺失硬件 `BKIN` 刹断引脚
+//!
+//! 纯 `#![no_std]`、`#![forbid(unsafe_code)]`、零堆分配、独立一票否决（禁止平均分抵消）。
+
+#![forbid(unsafe_code)]
+
+/// 引脚能力位掩码。
+pub const CAP_GPIO: u16 = 1 << 0;
+pub const CAP_ADC: u16 = 1 << 1;
+pub const CAP_PWM: u16 = 1 << 2;
+pub const CAP_I2C: u16 = 1 << 3;
+pub const CAP_UART: u16 = 1 << 4;
+pub const CAP_SPI: u16 = 1 << 5;
+pub const CAP_BRIDGE_H: u16 = 1 << 6;
+pub const CAP_BRIDGE_L: u16 = 1 << 7;
+pub const CAP_BKIN: u16 = 1 << 8;
+pub const CAP_LP_IO: u16 = 1 << 9;
+pub const CAP_STRAPPING: u16 = 1 << 10;
+pub const CAP_RESERVED_BUS: u16 = 1 << 11;
+
+/// 支持的内置开发板安全表。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoardProfile {
+    XiaoEsp32C5,
+    Stm32F103C8,
+}
+
+impl BoardProfile {
+    pub fn parse(name: &str) -> Option<Self> {
+        if name.eq_ignore_ascii_case("xiao-esp32c5") || name.eq_ignore_ascii_case("xiao_esp32c5") {
+            Some(Self::XiaoEsp32C5)
+        } else if name.eq_ignore_ascii_case("stm32f103c8")
+            || name.eq_ignore_ascii_case("stm32f103")
+            || name.eq_ignore_ascii_case("hoverboard-stm32f103")
+        {
+            Some(Self::Stm32F103C8)
+        } else {
+            None
+        }
+    }
+
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::XiaoEsp32C5 => "xiao-esp32c5",
+            Self::Stm32F103C8 => "stm32f103c8",
+        }
+    }
+
+    pub const fn logic_mv(self) -> u16 {
+        3300
+    }
+
+    pub const fn pins(self) -> &'static [PinSpec] {
+        match self {
+            Self::XiaoEsp32C5 => XIAO_ESP32_C5_PINS,
+            Self::Stm32F103C8 => STM32F103C8_PINS,
+        }
+    }
+
+    pub fn lookup_pin(self, name: &str) -> Option<&'static PinSpec> {
+        self.pins().iter().find(|p| {
+            p.name.eq_ignore_ascii_case(name)
+                || (!p.alias.is_empty() && p.alias.eq_ignore_ascii_case(name))
+        })
+    }
+}
+
+/// 单个物理引脚的电气与功能规格。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PinSpec {
+    pub name: &'static str,
+    pub alias: &'static str,
+    /// 绝对最大耐压（mV），超压即硬拒。
+    pub max_mv: u16,
+    pub caps: u16,
+}
+
+impl PinSpec {
+    pub const fn is_strapping(&self) -> bool {
+        (self.caps & CAP_STRAPPING) != 0
+    }
+
+    pub const fn is_reserved_bus(&self) -> bool {
+        (self.caps & CAP_RESERVED_BUS) != 0
+    }
+}
+
+/// Seeed Studio XIAO ESP32-C5 引脚电气表（全脚 3.3V 耐压上限，严禁直连 5V 电平）。
+pub const XIAO_ESP32_C5_PINS: &[PinSpec] = &[
+    PinSpec { name: "D0", alias: "GPIO1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_LP_IO },
+    PinSpec { name: "D1", alias: "GPIO0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_LP_IO },
+    PinSpec { name: "D2", alias: "GPIO25", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D3", alias: "GPIO26", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D4", alias: "GPIO23", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D5", alias: "GPIO24", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D6", alias: "GPIO11", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "D7", alias: "GPIO12", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "D8", alias: "GPIO8", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D9", alias: "GPIO9", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D10", alias: "GPIO10", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO2", alias: "LP_IO2", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_LP_IO | CAP_STRAPPING },
+    PinSpec { name: "GPIO7", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_STRAPPING },
+    PinSpec { name: "GPIO27", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO28", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "USB_DN", alias: "GPIO13", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "USB_DP", alias: "GPIO14", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+];
+
+/// STM32F103C8T6（含经典 Hoverboard TIM1 互补半桥与 BKIN）引脚电气表。
+pub const STM32F103C8_PINS: &[PinSpec] = &[
+    PinSpec { name: "PA0", alias: "ADC_IN0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "PA1", alias: "ADC_IN1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "PA2", alias: "USART2_TX", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_UART },
+    PinSpec { name: "PA3", alias: "USART2_RX", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_UART },
+    PinSpec { name: "PA4", alias: "SPI1_NSS", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_SPI },
+    PinSpec { name: "PA5", alias: "SPI1_SCK", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_SPI },
+    PinSpec { name: "PA6", alias: "SPI1_MISO", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "PA7", alias: "SPI1_MOSI", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "PA8", alias: "TIM1_CH1", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H },
+    PinSpec { name: "PA9", alias: "TIM1_CH2", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H | CAP_UART },
+    PinSpec { name: "PA10", alias: "TIM1_CH3", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H | CAP_UART },
+    PinSpec { name: "PB6", alias: "I2C1_SCL", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "PB7", alias: "I2C1_SDA", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "PB10", alias: "USART3_TX", max_mv: 5000, caps: CAP_GPIO | CAP_I2C | CAP_UART },
+    PinSpec { name: "PB11", alias: "USART3_RX", max_mv: 5000, caps: CAP_GPIO | CAP_I2C | CAP_UART },
+    PinSpec { name: "PB12", alias: "TIM1_BKIN", max_mv: 5000, caps: CAP_GPIO | CAP_BKIN | CAP_SPI },
+    PinSpec { name: "PB13", alias: "TIM1_CH1N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L | CAP_SPI },
+    PinSpec { name: "PB14", alias: "TIM1_CH2N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L | CAP_SPI },
+    PinSpec { name: "PB15", alias: "TIM1_CH3N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L | CAP_SPI },
+    PinSpec { name: "PA13", alias: "SWDIO", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "PA14", alias: "SWCLK", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "PC13", alias: "LED", max_mv: 3300, caps: CAP_GPIO },
+];
+
+/// 单条接线声明的信号用途。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireRole {
+    DigitalIn,
+    DigitalOut,
+    AdcIn,
+    PwmOut,
+    BridgeHigh,
+    BridgeLow,
+    Bkin,
+    I2c,
+    Uart,
+    Spi,
+}
+
+impl WireRole {
+    pub fn parse(s: &str) -> Option<Self> {
+        if s.eq_ignore_ascii_case("digital_in") || s.eq_ignore_ascii_case("in") || s.eq_ignore_ascii_case("probe_in") {
+            Some(Self::DigitalIn)
+        } else if s.eq_ignore_ascii_case("digital_out") || s.eq_ignore_ascii_case("out") {
+            Some(Self::DigitalOut)
+        } else if s.eq_ignore_ascii_case("adc") || s.eq_ignore_ascii_case("adc_in") {
+            Some(Self::AdcIn)
+        } else if s.eq_ignore_ascii_case("pwm") || s.eq_ignore_ascii_case("pwm_out") {
+            Some(Self::PwmOut)
+        } else if s.eq_ignore_ascii_case("bridge_high") || s.eq_ignore_ascii_case("tim_ch_h") {
+            Some(Self::BridgeHigh)
+        } else if s.eq_ignore_ascii_case("bridge_low") || s.eq_ignore_ascii_case("tim_ch_l") {
+            Some(Self::BridgeLow)
+        } else if s.eq_ignore_ascii_case("bkin") || s.eq_ignore_ascii_case("hw_bkin") {
+            Some(Self::Bkin)
+        } else if s.eq_ignore_ascii_case("i2c") {
+            Some(Self::I2c)
+        } else if s.eq_ignore_ascii_case("uart") {
+            Some(Self::Uart)
+        } else if s.eq_ignore_ascii_case("spi") {
+            Some(Self::Spi)
+        } else {
+            None
+        }
+    }
+
+    pub const fn required_cap(self) -> u16 {
+        match self {
+            Self::DigitalIn | Self::DigitalOut => CAP_GPIO,
+            Self::AdcIn => CAP_ADC,
+            Self::PwmOut => CAP_PWM,
+            Self::BridgeHigh => CAP_BRIDGE_H,
+            Self::BridgeLow => CAP_BRIDGE_L,
+            Self::Bkin => CAP_BKIN,
+            Self::I2c => CAP_I2C,
+            Self::Uart => CAP_UART,
+            Self::Spi => CAP_SPI,
+        }
+    }
+
+    pub const fn is_bridge(self) -> bool {
+        matches!(self, Self::BridgeHigh | Self::BridgeLow)
+    }
+}
+
+/// 接线检查纯裁决（优先级固定、一票否决，由 `spec/vectors/pin_check_v1.csv` 逐行对拍）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinCheckVerdict {
+    PassSafeWiring,
+    HoldNoWires,
+    VetoUnknownPin,
+    VetoDuplicatePin,
+    VetoOvervoltage,
+    VetoCapabilityMismatch,
+    VetoStrappingConflict,
+    VetoPowerStageMissingBkin,
+}
+
+impl PinCheckVerdict {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::PassSafeWiring => "PASS_SAFE_WIRING",
+            Self::HoldNoWires => "HOLD_NO_WIRES",
+            Self::VetoUnknownPin => "VETO_UNKNOWN_PIN",
+            Self::VetoDuplicatePin => "VETO_DUPLICATE_PIN",
+            Self::VetoOvervoltage => "VETO_OVERVOLTAGE",
+            Self::VetoCapabilityMismatch => "VETO_CAPABILITY_MISMATCH",
+            Self::VetoStrappingConflict => "VETO_STRAPPING_CONFLICT",
+            Self::VetoPowerStageMissingBkin => "VETO_POWER_STAGE_MISSING_BKIN",
+        }
+    }
+
+    pub const fn is_pass(self) -> bool {
+        matches!(self, Self::PassSafeWiring)
+    }
+}
+
+/// 汇总布尔事实 -> 严格按安全严重度排序的纯裁决函数。
+#[allow(clippy::too_many_arguments)]
+pub const fn decide_pin_facts(
+    wire_count: u16,
+    unknown_pin: bool,
+    duplicate_pin: bool,
+    overvoltage: bool,
+    capability_mismatch: bool,
+    strapping_conflict: bool,
+    missing_bkin: bool,
+) -> PinCheckVerdict {
+    if unknown_pin {
+        PinCheckVerdict::VetoUnknownPin
+    } else if duplicate_pin {
+        PinCheckVerdict::VetoDuplicatePin
+    } else if overvoltage {
+        PinCheckVerdict::VetoOvervoltage
+    } else if capability_mismatch {
+        PinCheckVerdict::VetoCapabilityMismatch
+    } else if strapping_conflict {
+        PinCheckVerdict::VetoStrappingConflict
+    } else if missing_bkin {
+        PinCheckVerdict::VetoPowerStageMissingBkin
+    } else if wire_count == 0 {
+        PinCheckVerdict::HoldNoWires
+    } else {
+        PinCheckVerdict::PassSafeWiring
+    }
+}
+
+/// 单条待检验接线输入（无堆分配）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WireDecl<'a> {
+    pub signal: &'a str,
+    pub pin: &'a str,
+    pub role: WireRole,
+    pub voltage_mv: u16,
+    pub pulls_at_boot: bool,
+}
+
+/// 接线检查报告（首个违规索引 + 各单项计数）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PinCheckReport {
+    pub board: BoardProfile,
+    pub wire_count: u16,
+    pub unknown_count: u16,
+    pub duplicate_count: u16,
+    pub overvoltage_count: u16,
+    pub capability_mismatch_count: u16,
+    pub strapping_conflict_count: u16,
+    pub has_bridge_pwm: bool,
+    pub has_bkin: bool,
+    pub first_violation_index: Option<usize>,
+    pub first_violation_pin_max_mv: Option<u16>,
+    pub verdict: PinCheckVerdict,
+}
+
+/// 对一整张板卡接线表执行 `#![no_std]` 一票否决安全预检。
+pub fn evaluate_board_wiring(
+    board: BoardProfile,
+    power_stage: bool,
+    wires: &[WireDecl<'_>],
+) -> PinCheckReport {
+    let mut unknown_count = 0u16;
+    let mut duplicate_count = 0u16;
+    let mut overvoltage_count = 0u16;
+    let mut capability_mismatch_count = 0u16;
+    let mut strapping_conflict_count = 0u16;
+    let mut has_bridge_pwm = false;
+    let mut has_bkin = false;
+
+    let mut first_unknown: Option<usize> = None;
+    let mut first_dup: Option<usize> = None;
+    let mut first_ov: Option<(usize, u16)> = None;
+    let mut first_cap: Option<usize> = None;
+    let mut first_strap: Option<usize> = None;
+
+    // 位图追踪已占用的板载引脚索引（支持最多 64 脚，无堆分配）
+    let mut seen_mask: u64 = 0;
+    let table = board.pins();
+
+    for (idx, w) in wires.iter().enumerate() {
+        if w.role.is_bridge() {
+            has_bridge_pwm = true;
+        }
+        if matches!(w.role, WireRole::Bkin) {
+            has_bkin = true;
+        }
+
+        let found = table.iter().enumerate().find(|(_, p)| {
+            p.name.eq_ignore_ascii_case(w.pin)
+                || (!p.alias.is_empty() && p.alias.eq_ignore_ascii_case(w.pin))
+        });
+
+        let Some((pin_idx, spec)) = found else {
+            unknown_count = unknown_count.saturating_add(1);
+            if first_unknown.is_none() {
+                first_unknown = Some(idx);
+            }
+            continue;
+        };
+
+        if pin_idx < 64 {
+            let bit = 1u64 << pin_idx;
+            if (seen_mask & bit) != 0 {
+                duplicate_count = duplicate_count.saturating_add(1);
+                if first_dup.is_none() {
+                    first_dup = Some(idx);
+                }
+            }
+            seen_mask |= bit;
+        }
+
+        if w.voltage_mv > spec.max_mv {
+            overvoltage_count = overvoltage_count.saturating_add(1);
+            if first_ov.is_none() {
+                first_ov = Some((idx, spec.max_mv));
+            }
+        }
+
+        let req = w.role.required_cap();
+        if spec.is_reserved_bus() || (spec.caps & req) != req {
+            capability_mismatch_count = capability_mismatch_count.saturating_add(1);
+            if first_cap.is_none() {
+                first_cap = Some(idx);
+            }
+        }
+
+        if spec.is_strapping() && w.pulls_at_boot {
+            strapping_conflict_count = strapping_conflict_count.saturating_add(1);
+            if first_strap.is_none() {
+                first_strap = Some(idx);
+            }
+        }
+    }
+
+    let missing_bkin = (power_stage || has_bridge_pwm) && !has_bkin;
+    let verdict = decide_pin_facts(
+        wires.len().min(u16::MAX as usize) as u16,
+        unknown_count > 0,
+        duplicate_count > 0,
+        overvoltage_count > 0,
+        capability_mismatch_count > 0,
+        strapping_conflict_count > 0,
+        missing_bkin,
+    );
+
+    let (first_violation_index, first_violation_pin_max_mv) = match verdict {
+        PinCheckVerdict::VetoUnknownPin => (first_unknown, None),
+        PinCheckVerdict::VetoDuplicatePin => (first_dup, None),
+        PinCheckVerdict::VetoOvervoltage => match first_ov {
+            Some((i, mv)) => (Some(i), Some(mv)),
+            None => (None, None),
+        },
+        PinCheckVerdict::VetoCapabilityMismatch => (first_cap, None),
+        PinCheckVerdict::VetoStrappingConflict => (first_strap, None),
+        _ => (None, None),
+    };
+
+    PinCheckReport {
+        board,
+        wire_count: wires.len().min(u16::MAX as usize) as u16,
+        unknown_count,
+        duplicate_count,
+        overvoltage_count,
+        capability_mismatch_count,
+        strapping_conflict_count,
+        has_bridge_pwm,
+        has_bkin,
+        first_violation_index,
+        first_violation_pin_max_mv,
+        verdict,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xiao_c5_3v3_probe_passes_and_5v_is_vetoed() {
+        let ok_wires = [
+            WireDecl { signal: "UH_PROBE", pin: "D0", role: WireRole::DigitalIn, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "UL_PROBE", pin: "D1", role: WireRole::DigitalIn, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "OLED_SDA", pin: "D4", role: WireRole::I2c, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "OLED_SCL", pin: "D5", role: WireRole::I2c, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        let rep = evaluate_board_wiring(BoardProfile::XiaoEsp32C5, false, &ok_wires);
+        assert_eq!(rep.verdict, PinCheckVerdict::PassSafeWiring);
+
+        let bad_5v = [
+            WireDecl { signal: "UART_5V_TX", pin: "D6", role: WireRole::Uart, voltage_mv: 5000, pulls_at_boot: false },
+        ];
+        let rep_ov = evaluate_board_wiring(BoardProfile::XiaoEsp32C5, false, &bad_5v);
+        assert_eq!(rep_ov.verdict, PinCheckVerdict::VetoOvervoltage);
+        assert_eq!(rep_ov.first_violation_index, Some(0));
+        assert_eq!(rep_ov.first_violation_pin_max_mv, Some(3300));
+    }
+
+    #[test]
+    fn stm32_tim1_requires_bkin_and_rejects_5v_on_non_ft_adc() {
+        let no_bkin = [
+            WireDecl { signal: "UH", pin: "PA8", role: WireRole::BridgeHigh, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "UL", pin: "PB13", role: WireRole::BridgeLow, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        let rep = evaluate_board_wiring(BoardProfile::Stm32F103C8, true, &no_bkin);
+        assert_eq!(rep.verdict, PinCheckVerdict::VetoPowerStageMissingBkin);
+
+        let with_bkin = [
+            WireDecl { signal: "UH", pin: "PA8", role: WireRole::BridgeHigh, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "UL", pin: "PB13", role: WireRole::BridgeLow, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "BKIN", pin: "PB12", role: WireRole::Bkin, voltage_mv: 5000, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::Stm32F103C8, true, &with_bkin).verdict,
+            PinCheckVerdict::PassSafeWiring
+        );
+
+        let adc_5v = [
+            WireDecl { signal: "VBUS_SENSE", pin: "PA0", role: WireRole::AdcIn, voltage_mv: 5000, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::Stm32F103C8, false, &adc_5v).verdict,
+            PinCheckVerdict::VetoOvervoltage
+        );
+    }
+
+    #[test]
+    fn strapping_and_duplicate_pin_are_vetoed() {
+        let strap = [
+            WireDecl { signal: "MOTOR_EN", pin: "GPIO2", role: WireRole::DigitalOut, voltage_mv: 3300, pulls_at_boot: true },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::XiaoEsp32C5, false, &strap).verdict,
+            PinCheckVerdict::VetoStrappingConflict
+        );
+
+        let dup = [
+            WireDecl { signal: "SIG_A", pin: "D0", role: WireRole::DigitalIn, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "SIG_B", pin: "GPIO1", role: WireRole::AdcIn, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::XiaoEsp32C5, false, &dup).verdict,
+            PinCheckVerdict::VetoDuplicatePin
+        );
+    }
+}

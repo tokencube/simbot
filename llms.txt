@@ -1,12 +1,13 @@
 # simbot
 
-Checks gate-drive PWM captures (VCD from a logic analyzer) for shoot-through, unsafe brake idle and
-short deadband, and reports the first violating edge. MIT OR Apache-2.0.
+Zero-dependency Rust CLI (`forbid(unsafe_code)`, `#![no_std]` core) for offline hardware preflight checks. MIT OR Apache-2.0.
 
-- `simbot pwm-check <capture.vcd> --spec <bridge.toml>`: exit 0 pass, 1 violation or undecidable, 2 bad input
+- `simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml>`: stream-check VCD or Saleae/PulseView CSV gate-drive captures (exit 0 pass, 1 veto/hold, 2 bad input)
+- `simbot pin-check <wiring.toml> | --list-boards`: check board wiring against built-in voltage, capability, strapping and BKIN tables (`xiao-esp32c5`, `stm32f103c8`)
+- `simbot mcap-check <recording.mcap> [--max-gap-ms MS]`: stream-check MCAP v0 framing, IEEE CRC-32, monotonic clock and sensor gaps
+- `simbot twin-drift <rows.json|->`: compare device observations with twin expectations
 - `simbot commands --json`: every command this binary has (generated from the dispatch table)
-- `simbot --ai-help`: the same table as text
-- Spec format and example captures: `README.md`, `examples/pwm/`
-- Decision rule cross-checked against Lean 4: `formal/pio_probe/PioProbe.lean`, `spec/vectors/pio_probe_decide_v1.csv`
+- `simbot --ai-help`: the same table as plain text
+- Formal models and vector tables: `formal/`, `spec/vectors/`, `examples/`
 
-Results are a pre-power check on recorded signals (`physical_acceptance: not_evaluated`).
+Offline software checks never replace bench measurement (`physical_acceptance: not_evaluated`).

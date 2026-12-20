@@ -12,20 +12,22 @@
 
 #![forbid(unsafe_code)]
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Read};
 use std::process;
+use std::time::Instant;
 
 use simbot_core::{
     LowSidePolarity, PIN_BKIN_OK, PIN_MOE_EN, PIN_UH, PIN_UL, PIN_VH, PIN_VL, PIN_WH, PIN_WL,
-    PioEdgeSample, PioProbeReport, PioProbeVerdict, analyze_pio_gate_capture,
+    PioEdgeSample, PioProbeReport, PioProbeStream, PioProbeVerdict, analyze_pio_gate_capture,
 };
 
 use crate::json_mini::JsonVal;
-use crate::sha256::sha256_hex;
+use crate::sha256::{Sha256Hasher, sha256_hex};
 
 /// Ticks are nanoseconds: the analyzer is called with a 1000 MHz "sample rate".
 const NS_TICK_RATE_MHZ: u32 = 1_000;
-const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_SPEC_BYTES: u64 = 1024 * 1024;
 
 const SIGNALS: [(&str, u8); 8] = [
     ("uh", PIN_UH),
@@ -354,6 +356,496 @@ pub fn parse_vcd(text: &str, spec: &BridgeSpec) -> Result<Capture, String> {
     })
 }
 
+/// Outcome of a constant-memory streaming capture check (`.vcd` or Saleae/PulseView `.csv`).
+#[derive(Debug, Clone)]
+pub struct StreamOutcome {
+    pub report: PioProbeReport,
+    pub format: &'static str,
+    pub timescale_ps: u64,
+    pub start_vcd_time: u64,
+    pub sample_count: usize,
+    pub assumed: Vec<&'static str>,
+    pub bytes_processed: u64,
+    pub sha256: String,
+    pub elapsed_us: u64,
+}
+
+struct HashingReader<R> {
+    inner: R,
+    hasher: Sha256Hasher,
+    bytes: u64,
+}
+
+impl<R: Read> HashingReader<R> {
+    fn new(inner: R) -> Self {
+        Self {
+            inner,
+            hasher: Sha256Hasher::new(),
+            bytes: 0,
+        }
+    }
+
+    fn finish(self) -> (u64, String) {
+        (self.bytes, self.hasher.finalize_hex())
+    }
+}
+
+impl<R: Read> Read for HashingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        if n > 0 {
+            self.hasher.update(&buf[..n]);
+            self.bytes = self.bytes.saturating_add(n as u64);
+        }
+        Ok(n)
+    }
+}
+
+fn default_mask_and_assumed(spec: &BridgeSpec) -> (u8, u8, Vec<&'static str>) {
+    let mapped: u8 = spec.pins.iter().fold(0, |m, (b, _)| m | b);
+    let mut mask: u8 = 0;
+    let mut assumed = Vec::new();
+    for (h, l, _) in PHASES {
+        if mapped & h == 0 && mapped & l == 0 && spec.low_side == LowSidePolarity::ActiveLow {
+            mask |= l;
+        }
+    }
+    if mapped & PIN_BKIN_OK == 0 {
+        mask |= PIN_BKIN_OK;
+        assumed.push("bkin_ok=1 (not captured)");
+    }
+    if mapped & PIN_MOE_EN == 0 {
+        mask |= PIN_MOE_EN;
+        assumed.push("moe_en=1 (not captured)");
+    }
+    (mapped, mask, assumed)
+}
+
+struct StreamEmitter {
+    stream: PioProbeStream,
+    pending: Option<(u64, u8)>,
+    sample_count: usize,
+}
+
+impl StreamEmitter {
+    fn new(spec: &BridgeSpec) -> Self {
+        Self {
+            stream: PioProbeStream::new(NS_TICK_RATE_MHZ, spec.low_side, spec.min_deadband_ns),
+            pending: None,
+            sample_count: 0,
+        }
+    }
+
+    /// Push a `(tick_ns, mask)` sample, coalescing multiple updates at identical nanosecond tick.
+    fn push(&mut self, tick_ns: u64, mask: u8) {
+        match self.pending {
+            Some((prev_tick, _)) if prev_tick == tick_ns => {
+                self.pending = Some((tick_ns, mask));
+            }
+            Some((prev_tick, prev_mask)) => {
+                self.stream.push_tick_u64(prev_tick, prev_mask);
+                self.sample_count = self.sample_count.saturating_add(1);
+                self.pending = Some((tick_ns, mask));
+            }
+            None => {
+                self.pending = Some((tick_ns, mask));
+            }
+        }
+    }
+
+    fn finish(mut self) -> (PioProbeReport, usize) {
+        if let Some((t, m)) = self.pending.take() {
+            self.stream.push_tick_u64(t, m);
+            self.sample_count = self.sample_count.saturating_add(1);
+        }
+        (self.stream.finish(), self.sample_count)
+    }
+}
+
+struct LineTokens<R: BufRead> {
+    reader: R,
+    line: String,
+    pos: usize,
+    eof: bool,
+}
+
+impl<R: BufRead> LineTokens<R> {
+    fn new(reader: R) -> Self {
+        Self {
+            reader,
+            line: String::with_capacity(4096),
+            pos: 0,
+            eof: false,
+        }
+    }
+
+    fn next_token(&mut self) -> Result<Option<String>, String> {
+        loop {
+            let bytes = self.line.as_bytes();
+            while self.pos < bytes.len() && bytes[self.pos].is_ascii_whitespace() {
+                self.pos += 1;
+            }
+            if self.pos < bytes.len() {
+                let start = self.pos;
+                while self.pos < bytes.len() && !bytes[self.pos].is_ascii_whitespace() {
+                    self.pos += 1;
+                }
+                return Ok(Some(self.line[start..self.pos].to_string()));
+            }
+            if self.eof {
+                return Ok(None);
+            }
+            self.line.clear();
+            self.pos = 0;
+            let n = self
+                .reader
+                .read_line(&mut self.line)
+                .map_err(|e| format!("vcd_read_failed:{e}"))?;
+            if n == 0 {
+                self.eof = true;
+                return Ok(None);
+            }
+        }
+    }
+
+    fn skip_to_end(&mut self) -> Result<Vec<String>, String> {
+        let mut out = Vec::new();
+        while let Some(t) = self.next_token()? {
+            if t == "$end" {
+                break;
+            }
+            out.push(t);
+        }
+        Ok(out)
+    }
+}
+
+/// Stream-parse and check a VCD file with constant memory (`O(1)` in capture length).
+pub fn stream_check_vcd<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamOutcome, String> {
+    let t_start = Instant::now();
+    let hr = HashingReader::new(reader);
+    let mut toks = LineTokens::new(BufReader::with_capacity(64 * 1024, hr));
+    let mut timescale_ps: Option<u64> = None;
+    let mut ids: Vec<(String, u8)> = Vec::new();
+
+    loop {
+        let Some(t) = toks.next_token()? else {
+            return Err("vcd_missing_enddefinitions".into());
+        };
+        match t.as_str() {
+            "$timescale" => {
+                let ts = toks.skip_to_end()?.concat();
+                timescale_ps = Some(parse_timescale(&ts)?);
+            }
+            "$var" => {
+                let parts = toks.skip_to_end()?;
+                if parts.len() < 4 {
+                    return Err("vcd_bad_var".into());
+                }
+                let (size, id, reference) = (&parts[1], &parts[2], &parts[3]);
+                if let Some((bit, _)) = spec.pins.iter().find(|(_, n)| n == reference) {
+                    if size != "1" {
+                        return Err(format!("vcd_signal_not_1bit:{reference}"));
+                    }
+                    if let Some((other_id, _)) = ids.iter().find(|(_, b)| b == bit) {
+                        if other_id != id {
+                            return Err(format!("vcd_ambiguous_signal:{reference}"));
+                        }
+                    } else {
+                        ids.push((id.clone(), *bit));
+                    }
+                }
+            }
+            "$enddefinitions" => {
+                toks.skip_to_end()?;
+                break;
+            }
+            _ if t.starts_with('$') => {
+                toks.skip_to_end()?;
+            }
+            other => return Err(format!("vcd_unexpected_header_token:{other}")),
+        }
+    }
+
+    let timescale_ps = timescale_ps.ok_or("vcd_missing_timescale")?;
+    for (bit, name) in &spec.pins {
+        if !ids.iter().any(|(_, b)| b == bit) {
+            return Err(format!("vcd_signal_not_found:{name}"));
+        }
+    }
+    let name_of = |bit: u8| {
+        spec.pins
+            .iter()
+            .find(|(b, _)| *b == bit)
+            .map(|(_, n)| n.as_str())
+            .unwrap_or("?")
+    };
+
+    let (mapped, mut mask, assumed) = default_mask_and_assumed(spec);
+    let mut initialized: u8 = 0;
+    let mut cur_time: u64 = 0;
+    let mut start_time: Option<u64> = None;
+    let mut dirty = false;
+    let mut emitter = StreamEmitter::new(spec);
+
+    let emit = |time: u64,
+                mask: u8,
+                initialized: u8,
+                start_time: &mut Option<u64>,
+                emitter: &mut StreamEmitter|
+     -> Result<(), String> {
+        if initialized != mapped {
+            let missing = spec
+                .pins
+                .iter()
+                .find(|(b, _)| initialized & b == 0)
+                .map(|(_, n)| n.as_str())
+                .unwrap_or("?");
+            return Err(format!("vcd_signal_uninitialized:{missing}@{time}"));
+        }
+        let t0 = *start_time.get_or_insert(time);
+        let ns128 = u128::from(time - t0) * u128::from(timescale_ps) / 1_000;
+        let tick_ns = u64::try_from(ns128).map_err(|_| "capture_span_exceeds_u64_ns".to_string())?;
+        emitter.push(tick_ns, mask);
+        Ok(())
+    };
+
+    while let Some(t) = toks.next_token()? {
+        let first = t.as_bytes()[0];
+        match first {
+            b'#' => {
+                let nt: u64 = t[1..]
+                    .parse()
+                    .map_err(|_| format!("vcd_bad_timestamp:{t}"))?;
+                if nt < cur_time {
+                    return Err(format!("vcd_time_not_monotonic:{t}"));
+                }
+                if dirty {
+                    emit(cur_time, mask, initialized, &mut start_time, &mut emitter)?;
+                    dirty = false;
+                }
+                cur_time = nt;
+            }
+            b'$' => {
+                if t == "$comment" {
+                    toks.skip_to_end()?;
+                }
+            }
+            b'b' | b'B' | b'r' | b'R' => {
+                let id = toks.next_token()?.ok_or("vcd_truncated_vector_change")?;
+                if ids.iter().any(|(i, _)| i == &id) {
+                    return Err(format!("vcd_vector_change_on_1bit_signal:{id}"));
+                }
+            }
+            b'0' | b'1' | b'x' | b'X' | b'z' | b'Z' => {
+                let id = &t[1..];
+                if let Some((_, bit)) = ids.iter().find(|(i, _)| i == id) {
+                    match first {
+                        b'1' => mask |= bit,
+                        b'0' => mask &= !bit,
+                        _ => {
+                            return Err(format!(
+                                "vcd_undefined_level:{}@{cur_time}",
+                                name_of(*bit)
+                            ));
+                        }
+                    }
+                    initialized |= bit;
+                    dirty = true;
+                }
+            }
+            _ => return Err(format!("vcd_bad_value_token:{t}")),
+        }
+    }
+    if dirty {
+        emit(cur_time, mask, initialized, &mut start_time, &mut emitter)?;
+    }
+
+    let (report, sample_count) = emitter.finish();
+    let (bytes_processed, sha256) = toks.reader.into_inner().finish();
+    Ok(StreamOutcome {
+        report,
+        format: "vcd",
+        timescale_ps,
+        start_vcd_time: start_time.unwrap_or(0),
+        sample_count,
+        assumed,
+        bytes_processed,
+        sha256,
+        elapsed_us: t_start.elapsed().as_micros().min(u64::MAX as u128) as u64,
+    })
+}
+
+#[derive(Debug, Clone, Copy)]
+enum CsvTimeUnit {
+    Seconds,
+    Milliseconds,
+    Microseconds,
+    Nanoseconds,
+}
+
+fn detect_csv_time_unit(col: &str) -> Result<CsvTimeUnit, String> {
+    let norm = col.trim().trim_matches('"').to_ascii_lowercase();
+    if norm.contains("[s]") || norm == "time_s" || norm == "seconds" || norm == "time" || norm == "t" {
+        Ok(CsvTimeUnit::Seconds)
+    } else if norm.contains("[ms]") || norm == "time_ms" || norm == "timestamp_ms" {
+        Ok(CsvTimeUnit::Milliseconds)
+    } else if norm.contains("[us]") || norm.contains("[µs]") || norm == "time_us" || norm == "timestamp_us" {
+        Ok(CsvTimeUnit::Microseconds)
+    } else if norm.contains("[ns]") || norm == "time_ns" || norm == "timestamp_ns" {
+        Ok(CsvTimeUnit::Nanoseconds)
+    } else {
+        Err(format!("csv_unknown_time_column:{col}"))
+    }
+}
+
+/// Exact integer decimal parser to nanoseconds (no floating-point drift on Saleae `Time [s]`).
+fn parse_csv_time_to_ns(raw: &str, unit: CsvTimeUnit) -> Result<u64, String> {
+    let s = raw.trim().trim_matches('"');
+    if s.is_empty() || s.starts_with('-') {
+        return Err(format!("csv_bad_timestamp:{raw}"));
+    }
+    let scale_pow10: i32 = match unit {
+        CsvTimeUnit::Seconds => 9,
+        CsvTimeUnit::Milliseconds => 6,
+        CsvTimeUnit::Microseconds => 3,
+        CsvTimeUnit::Nanoseconds => 0,
+    };
+    let (mantissa, exp_part) = match s.find(['e', 'E']) {
+        Some(idx) => (&s[..idx], s[idx + 1..].parse::<i32>().map_err(|_| format!("csv_bad_timestamp:{raw}"))?),
+        None => (s, 0),
+    };
+    let (int_str, frac_str) = match mantissa.split_once('.') {
+        Some((a, b)) => (a, b),
+        None => (mantissa, ""),
+    };
+    if int_str.is_empty() && frac_str.is_empty() {
+        return Err(format!("csv_bad_timestamp:{raw}"));
+    }
+    if !int_str.bytes().all(|b| b.is_ascii_digit()) || !frac_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("csv_bad_timestamp:{raw}"));
+    }
+    let mut digits = String::with_capacity(int_str.len() + frac_str.len());
+    digits.push_str(int_str);
+    digits.push_str(frac_str);
+    let trimmed = digits.trim_start_matches('0');
+    if trimmed.is_empty() {
+        return Ok(0);
+    }
+    let mut val: u128 = trimmed
+        .parse()
+        .map_err(|_| format!("csv_timestamp_overflow:{raw}"))?;
+    let total_exp = scale_pow10 + exp_part - (frac_str.len() as i32);
+    if total_exp >= 0 {
+        for _ in 0..total_exp {
+            val = val
+                .checked_mul(10)
+                .ok_or_else(|| format!("csv_timestamp_overflow:{raw}"))?;
+        }
+    } else {
+        for _ in 0..(-total_exp) {
+            val /= 10;
+        }
+    }
+    u64::try_from(val).map_err(|_| format!("csv_timestamp_overflow:{raw}"))
+}
+
+/// Stream-parse and check a Saleae / PulseView digital `.csv` export with constant memory.
+pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamOutcome, String> {
+    let t_start = Instant::now();
+    let hr = HashingReader::new(reader);
+    let mut br = BufReader::with_capacity(64 * 1024, hr);
+    let mut line = String::with_capacity(4096);
+
+    // Find header line (skip blank lines or `#` comments emitted by PulseView/sigrok)
+    let header_cols: Vec<String> = loop {
+        line.clear();
+        let n = br
+            .read_line(&mut line)
+            .map_err(|e| format!("csv_read_failed:{e}"))?;
+        if n == 0 {
+            return Err("csv_missing_header".into());
+        }
+        let trimmed = line.trim().trim_start_matches('\u{feff}');
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        break trimmed
+            .split(',')
+            .map(|c| c.trim().trim_matches('"').to_string())
+            .collect();
+    };
+    if header_cols.len() < 2 {
+        return Err("csv_header_needs_time_and_signals".into());
+    }
+    let time_unit = detect_csv_time_unit(&header_cols[0])?;
+
+    let mut col_map: Vec<(usize, u8)> = Vec::new();
+    for (bit, pin_name) in &spec.pins {
+        let Some(col_idx) = header_cols.iter().enumerate().skip(1).find(|(_, c)| *c == pin_name).map(|(i, _)| i) else {
+            return Err(format!("csv_signal_not_found:{pin_name}"));
+        };
+        col_map.push((col_idx, *bit));
+    }
+
+    let (_, base_mask, assumed) = default_mask_and_assumed(spec);
+    let mut emitter = StreamEmitter::new(spec);
+    let mut prev_ns: Option<u64> = None;
+    let mut start_ns: Option<u64> = None;
+    let mut row_num: u64 = 1;
+
+    loop {
+        line.clear();
+        let n = br
+            .read_line(&mut line)
+            .map_err(|e| format!("csv_read_failed:{e}"))?;
+        if n == 0 {
+            break;
+        }
+        row_num += 1;
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with(';') {
+            continue;
+        }
+        let fields: Vec<&str> = trimmed.split(',').collect();
+        let ns = parse_csv_time_to_ns(fields[0], time_unit)?;
+        if let Some(prev) = prev_ns {
+            if ns < prev {
+                return Err(format!("csv_time_not_monotonic:row_{row_num}"));
+            }
+        }
+        prev_ns = Some(ns);
+        let t0 = *start_ns.get_or_insert(ns);
+        let mut mask = base_mask;
+        for &(col_idx, bit) in &col_map {
+            let val = fields
+                .get(col_idx)
+                .map(|s| s.trim().trim_matches('"'))
+                .ok_or_else(|| format!("csv_short_row:row_{row_num}"))?;
+            match val {
+                "1" | "high" | "HIGH" | "true" | "TRUE" => mask |= bit,
+                "0" | "low" | "LOW" | "false" | "FALSE" => mask &= !bit,
+                other => return Err(format!("csv_bad_level:{other}@row_{row_num}")),
+            }
+        }
+        emitter.push(ns - t0, mask);
+    }
+
+    let (report, sample_count) = emitter.finish();
+    let (bytes_processed, sha256) = br.into_inner().finish();
+    Ok(StreamOutcome {
+        report,
+        format: "csv",
+        timescale_ps: 1_000,
+        start_vcd_time: start_ns.unwrap_or(0),
+        sample_count,
+        assumed,
+        bytes_processed,
+        sha256,
+        elapsed_us: t_start.elapsed().as_micros().min(u64::MAX as u128) as u64,
+    })
+}
+
 /// Run the analyzer on a parsed capture.
 pub fn check_capture(capture: &Capture, spec: &BridgeSpec) -> PioProbeReport {
     analyze_pio_gate_capture(
@@ -385,6 +877,23 @@ pub fn report_json(
     capture_sha256: &str,
     spec_sha256: &str,
 ) -> JsonVal {
+    let outcome = StreamOutcome {
+        report: *report,
+        format: "vcd",
+        timescale_ps: capture.timescale_ps,
+        start_vcd_time: capture.start_vcd_time,
+        sample_count: capture.samples.len(),
+        assumed: capture.assumed.clone(),
+        bytes_processed: 0,
+        sha256: capture_sha256.to_string(),
+        elapsed_us: 0,
+    };
+    stream_report_json(&outcome, spec, spec_sha256)
+}
+
+/// Build the `simbot-pwm-check/1` JSON report from a streaming check outcome.
+pub fn stream_report_json(outcome: &StreamOutcome, spec: &BridgeSpec, spec_sha256: &str) -> JsonVal {
+    let report = &outcome.report;
     let pass = report.verdict.is_pass();
     let phases = match report.verdict {
         PioProbeVerdict::VetoShootThrough { phase, .. } => PHASES
@@ -423,12 +932,15 @@ pub fn report_json(
         (
             "capture".into(),
             JsonVal::Obj(vec![
-                ("sha256".into(), JsonVal::Str(capture_sha256.into())),
-                ("timescale_ps".into(), JsonVal::Num(capture.timescale_ps as f64)),
-                ("start_vcd_time".into(), JsonVal::Num(capture.start_vcd_time as f64)),
-                ("samples".into(), JsonVal::Num(capture.samples.len() as f64)),
+                ("format".into(), JsonVal::Str(outcome.format.into())),
+                ("sha256".into(), JsonVal::Str(outcome.sha256.clone())),
+                ("timescale_ps".into(), JsonVal::Num(outcome.timescale_ps as f64)),
+                ("start_vcd_time".into(), JsonVal::Num(outcome.start_vcd_time as f64)),
+                ("samples".into(), JsonVal::Num(outcome.sample_count as f64)),
+                ("bytes_processed".into(), JsonVal::Num(outcome.bytes_processed as f64)),
             ]),
         ),
+        ("elapsed_us".into(), JsonVal::Num(outcome.elapsed_us as f64)),
         (
             "spec".into(),
             JsonVal::Obj(vec![("sha256".into(), JsonVal::Str(spec_sha256.into()))]),
@@ -436,7 +948,7 @@ pub fn report_json(
         (
             "assumed".into(),
             JsonVal::Arr(
-                capture
+                outcome
                     .assumed
                     .iter()
                     .map(|a| JsonVal::Str((*a).into()))
@@ -458,15 +970,36 @@ fn fail_input(err: &str) -> ! {
     process::exit(2);
 }
 
-fn read_limited(path: &str) -> Result<Vec<u8>, String> {
+fn read_spec_limited(path: &str) -> Result<Vec<u8>, String> {
     let meta = fs::metadata(path).map_err(|e| format!("read_failed:{path}:{e}"))?;
-    if meta.len() > MAX_INPUT_BYTES {
-        return Err(format!("input_too_large:{path}"));
+    if meta.len() > MAX_SPEC_BYTES {
+        return Err(format!("spec_too_large:{path}"));
     }
     fs::read(path).map_err(|e| format!("read_failed:{path}:{e}"))
 }
 
-/// `simbot pwm-check <capture.vcd> --spec <bridge.toml>`. Exit 0 = pass, 1 = veto or hold,
+fn detect_is_csv(path: &str) -> Result<bool, String> {
+    if path.to_ascii_lowercase().ends_with(".csv") {
+        return Ok(true);
+    }
+    if path.to_ascii_lowercase().ends_with(".vcd") {
+        return Ok(false);
+    }
+    let f = File::open(path).map_err(|e| format!("read_failed:{path}:{e}"))?;
+    let mut br = BufReader::new(f);
+    let mut line = String::new();
+    while br.read_line(&mut line).map_err(|e| format!("read_failed:{path}:{e}"))? > 0 {
+        let t = line.trim().trim_start_matches('\u{feff}');
+        if t.is_empty() || t.starts_with('#') || t.starts_with(';') {
+            line.clear();
+            continue;
+        }
+        return Ok(!t.starts_with('$') && t.contains(','));
+    }
+    Ok(false)
+}
+
+/// `simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml>`. Exit 0 = pass, 1 = veto or hold,
 /// 2 = input error.
 pub fn cmd_pwm_check(args: &[String]) {
     let mut capture_path: Option<&str> = None;
@@ -491,24 +1024,22 @@ pub fn cmd_pwm_check(args: &[String]) {
         i += 1;
     }
     let (Some(capture_path), Some(spec_path)) = (capture_path, spec_path) else {
-        fail_input("usage: simbot pwm-check <capture.vcd> --spec <bridge.toml>");
+        fail_input("usage: simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml>");
     };
-    let spec_raw = read_limited(spec_path).unwrap_or_else(|e| fail_input(&e));
-    let cap_raw = read_limited(capture_path).unwrap_or_else(|e| fail_input(&e));
+    let spec_raw = read_spec_limited(spec_path).unwrap_or_else(|e| fail_input(&e));
     let spec_text = String::from_utf8(spec_raw.clone()).unwrap_or_else(|_| fail_input("spec_not_utf8"));
-    let cap_text = String::from_utf8(cap_raw.clone()).unwrap_or_else(|_| fail_input("vcd_not_utf8"));
     let spec = parse_bridge_spec(&spec_text).unwrap_or_else(|e| fail_input(&e));
-    let capture = parse_vcd(&cap_text, &spec).unwrap_or_else(|e| fail_input(&e));
-    let report = check_capture(&capture, &spec);
-    let out = report_json(
-        &report,
-        &capture,
-        &spec,
-        &sha256_hex(&cap_raw),
-        &sha256_hex(&spec_raw),
-    );
+    let is_csv = detect_is_csv(capture_path).unwrap_or_else(|e| fail_input(&e));
+    let file = File::open(capture_path).unwrap_or_else(|e| fail_input(&format!("read_failed:{capture_path}:{e}")));
+    let outcome = if is_csv {
+        stream_check_csv(file, &spec)
+    } else {
+        stream_check_vcd(file, &spec)
+    }
+    .unwrap_or_else(|e| fail_input(&e));
+    let out = stream_report_json(&outcome, &spec, &sha256_hex(&spec_raw));
     println!("{}", out.to_json_string());
-    if !report.verdict.is_pass() {
+    if !outcome.report.verdict.is_pass() {
         process::exit(1);
     }
 }

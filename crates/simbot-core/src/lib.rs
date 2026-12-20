@@ -12,11 +12,24 @@
 #![forbid(unsafe_code)]
 
 mod benevolent_io;
+mod c5_rpc;
+mod mcap_check;
 mod ota_gate;
+mod pin_check;
 mod pio_probe;
 mod trust_vault;
 mod twin;
 mod vd_v1;
+
+pub use c5_rpc::{
+    C5_RPC_PROTOCOL, C5Effect, C5Event, C5OledView, C5RpcReject, C5RpcVerb, C5State, C5Transport,
+    reduce_c5,
+};
+pub use mcap_check::{
+    MCAP_MAGIC, MCAP_OP_CHANNEL, MCAP_OP_CHUNK, MCAP_OP_DATA_END, MCAP_OP_FOOTER, MCAP_OP_HEADER,
+    MCAP_OP_MESSAGE, MCAP_OP_SCHEMA, McapCheckReport, McapCheckStream, McapCheckVerdict,
+    decide_mcap_facts,
+};
 
 pub use benevolent_io::{
     BoardClass, MON_BKIN, MON_HALL, MON_IBUS, MON_ID_READ, MON_IMU_INT, MON_IPH, MON_TJ,
@@ -35,10 +48,16 @@ pub use ota_gate::{
     SimbotOtaManifestV1, TrialBootCheckInput, TrialBootFault, TrialBootVerdict, crc32_ieee,
     decode_manifest_v1, encode_manifest_v1, evaluate_ota_pre_flash_gate, evaluate_trial_boot,
 };
+pub use pin_check::{
+    BoardProfile, CAP_ADC, CAP_BKIN, CAP_BRIDGE_H, CAP_BRIDGE_L, CAP_GPIO, CAP_I2C, CAP_LP_IO,
+    CAP_PWM, CAP_RESERVED_BUS, CAP_SPI, CAP_STRAPPING, CAP_UART, PinCheckReport, PinCheckVerdict,
+    PinSpec, STM32F103C8_PINS, WireDecl, WireRole, XIAO_ESP32_C5_PINS, decide_pin_facts,
+    evaluate_board_wiring,
+};
 pub use pio_probe::{
-    LowSidePolarity, PIN_BKIN_OK, PIN_MOE_EN, PIN_UH, PIN_UL, PIN_VH, PIN_VL, PIN_WH, PIN_WL,
-    PioEdgeSample, PioProbeReport, PioProbeVerdict, ProbeDecision, analyze_pio_gate_capture,
-    decide_probe_facts, synthesize_single_phase_capture,
+    BridgeSafetySpec, LowSidePolarity, PIN_BKIN_OK, PIN_MOE_EN, PIN_UH, PIN_UL, PIN_VH, PIN_VL,
+    PIN_WH, PIN_WL, PioEdgeSample, PioProbeReport, PioProbeStream, PioProbeVerdict, ProbeDecision,
+    analyze_pio_gate_capture, decide_probe_facts, synthesize_single_phase_capture,
 };
 pub use trust_vault::{
     AGENT_AGY, AGENT_CLAUDE, AGENT_CODEX, AGENT_OTHER, AGENT_UNKNOWN, DecryptRequest,

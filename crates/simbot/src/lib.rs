@@ -6,8 +6,10 @@
 pub mod commands;
 #[doc(hidden)]
 pub mod json_mini;
+pub mod mcap;
 #[doc(hidden)]
 pub mod net;
+pub mod pin_check;
 pub mod pwm;
 #[doc(hidden)]
 pub mod sha256;

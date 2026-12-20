@@ -1,0 +1,15 @@
+# Counterexample: STM32F103 TIM1 complementary half-bridge without hardware BKIN (PB12).
+board = "stm32f103c8"
+power_stage = true
+
+[[wire]]
+signal = "TIM1_UH"
+pin = "PA8"
+role = "bridge_high"
+voltage_mv = 3300
+
+[[wire]]
+signal = "TIM1_UL"
+pin = "PB13"
+role = "bridge_low"
+voltage_mv = 3300

@@ -36,6 +36,37 @@ pub enum LowSidePolarity {
     ActiveHigh,
 }
 
+/// 统一半桥安全契约：由离线寄存器仿真（`simcore-foc`）、C5 实板抓波与 `simbot pwm-check` 共享。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BridgeSafetySpec {
+    pub low_side: LowSidePolarity,
+    /// 最小允许物理死区时间（ns）
+    pub min_deadband_ns: u32,
+    /// 自举电容补电与相电流采样所需最短下管导通时间（ns，0 表示不限）
+    pub min_bootstrap_ls_on_ns: u32,
+    /// `MOE=0` 或 `BKIN` 触发时是否强制要求所有功率管完全关断
+    pub require_bkin_idle_safe: bool,
+}
+
+impl BridgeSafetySpec {
+    /// 香港小善 `20150722` 分立 BJT + `110N8F6` 经典 6 半桥（12 MOSFET）安全契约。
+    pub const CLASSIC_110N8F6_ACTIVE_LOW: Self = Self {
+        low_side: LowSidePolarity::ActiveLow,
+        min_deadband_ns: 500,
+        min_bootstrap_ls_on_ns: 2_500,
+        require_bkin_idle_safe: true,
+    };
+
+    pub const fn new(low_side: LowSidePolarity, min_deadband_ns: u32) -> Self {
+        Self {
+            low_side,
+            min_deadband_ns,
+            min_bootstrap_ls_on_ns: 0,
+            require_bkin_idle_safe: true,
+        }
+    }
+}
+
 /// 门极死区与直通分析裁决。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PioProbeVerdict {
@@ -124,14 +155,6 @@ pub struct PioProbeReport {
 }
 
 #[inline]
-const fn ticks_to_ns(ticks: u32, sample_rate_mhz: u32) -> u32 {
-    if sample_rate_mhz == 0 {
-        return 0;
-    }
-    ((ticks as u64).saturating_mul(1_000) / (sample_rate_mhz as u64)) as u32
-}
-
-#[inline]
 const fn phase_on_states(pins: u8, phase: usize, ls_pol: LowSidePolarity) -> (bool, bool) {
     let (h_bit, l_bit) = match phase {
         0 => (PIN_UH, PIN_UL),
@@ -147,6 +170,261 @@ const fn phase_on_states(pins: u8, phase: usize, ls_pol: LowSidePolarity) -> (bo
     (hs_on, ls_on)
 }
 
+#[inline]
+const fn ticks_to_ns_u64(ticks: u64, sample_rate_mhz: u32) -> u32 {
+    if sample_rate_mhz == 0 {
+        return 0;
+    }
+    let ns = ticks.saturating_mul(1_000) / (sample_rate_mhz as u64);
+    if ns > u32::MAX as u64 {
+        u32::MAX
+    } else {
+        ns as u32
+    }
+}
+
+/// 零堆分配流式门极抓波分析器（常数栈内存，支持 GB 级逻辑分析仪流式输入与 MCU 实时抓波）。
+#[derive(Debug, Clone, Copy)]
+pub struct PioProbeStream {
+    sample_rate_mhz: u32,
+    ls_pol: LowSidePolarity,
+    min_required_deadband_ns: u32,
+    sample_count: usize,
+    first_tick: u64,
+    last_tick: u64,
+    min_db_ticks: u64,
+    max_db_ticks: u64,
+    overlap_events: u32,
+    first_overlap_phase: Option<u8>,
+    first_overlap_tick: u64,
+    idle_unsafe_mask: u8,
+    first_idle_tick: Option<u64>,
+    first_short_db_tick: Option<u64>,
+    u_hs_edges: u32,
+    first_u_rise_tick: Option<u64>,
+    last_u_rise_tick: u64,
+    last_both_off_tick: [Option<u64>; 3],
+    prev_state: [(bool, bool); 3],
+}
+
+impl PioProbeStream {
+    pub const fn new(
+        sample_rate_mhz: u32,
+        ls_pol: LowSidePolarity,
+        min_required_deadband_ns: u32,
+    ) -> Self {
+        Self {
+            sample_rate_mhz,
+            ls_pol,
+            min_required_deadband_ns,
+            sample_count: 0,
+            first_tick: 0,
+            last_tick: 0,
+            min_db_ticks: u64::MAX,
+            max_db_ticks: 0,
+            overlap_events: 0,
+            first_overlap_phase: None,
+            first_overlap_tick: 0,
+            idle_unsafe_mask: 0,
+            first_idle_tick: None,
+            first_short_db_tick: None,
+            u_hs_edges: 0,
+            first_u_rise_tick: None,
+            last_u_rise_tick: 0,
+            last_both_off_tick: [None; 3],
+            prev_state: [(false, false); 3],
+        }
+    }
+
+    pub const fn from_spec(sample_rate_mhz: u32, spec: BridgeSafetySpec) -> Self {
+        Self::new(sample_rate_mhz, spec.low_side, spec.min_deadband_ns)
+    }
+
+    #[inline]
+    pub fn push(&mut self, sample: PioEdgeSample) {
+        self.push_tick_u64(u64::from(sample.tick), sample.pins);
+    }
+
+    /// 推送单条带 `u64` 采样刻度（如纳秒）的边沿样本，支持超长捕获而无 `u32` 4.29s 回绕。
+    #[inline]
+    pub fn push_tick_u64(&mut self, tick: u64, pins: u8) {
+        if self.sample_rate_mhz == 0 {
+            self.sample_count = self.sample_count.saturating_add(1);
+            return;
+        }
+        let is_first = self.sample_count == 0;
+        if is_first {
+            self.first_tick = tick;
+        }
+        self.last_tick = tick;
+        self.sample_count = self.sample_count.saturating_add(1);
+
+        let moe_on = (pins & PIN_MOE_EN) != 0;
+        let bkin_ok = (pins & PIN_BKIN_OK) != 0;
+
+        for p in 0..3 {
+            let (hs_on, ls_on) = phase_on_states(pins, p, self.ls_pol);
+            let both_on = hs_on && ls_on;
+            let both_off = !hs_on && !ls_on;
+
+            if is_first {
+                if both_off {
+                    self.last_both_off_tick[p] = Some(tick);
+                }
+                if both_on {
+                    self.overlap_events = self.overlap_events.saturating_add(1);
+                    if self.first_overlap_phase.is_none() {
+                        self.first_overlap_phase = Some(p as u8);
+                        self.first_overlap_tick = tick;
+                    }
+                }
+                if (!moe_on || !bkin_ok) && (hs_on || ls_on) {
+                    self.idle_unsafe_mask |= 1 << p;
+                    if self.first_idle_tick.is_none() {
+                        self.first_idle_tick = Some(tick);
+                    }
+                }
+                self.prev_state[p] = (hs_on, ls_on);
+                continue;
+            }
+
+            let (ph, pl) = self.prev_state[p];
+            if p == 0 && !ph && hs_on {
+                self.u_hs_edges = self.u_hs_edges.saturating_add(1);
+                if self.first_u_rise_tick.is_none() {
+                    self.first_u_rise_tick = Some(tick);
+                }
+                self.last_u_rise_tick = tick;
+            }
+            if (!moe_on || !bkin_ok) && (hs_on || ls_on) {
+                self.idle_unsafe_mask |= 1 << p;
+                if self.first_idle_tick.is_none() {
+                    self.first_idle_tick = Some(tick);
+                }
+            }
+            if both_on && !(ph && pl) {
+                self.overlap_events = self.overlap_events.saturating_add(1);
+                if self.first_overlap_phase.is_none() {
+                    self.first_overlap_phase = Some(p as u8);
+                    self.first_overlap_tick = tick;
+                }
+            }
+            if both_off && (ph || pl) {
+                self.last_both_off_tick[p] = Some(tick);
+            } else if !both_off && !ph && !pl {
+                if let Some(off_t) = self.last_both_off_tick[p] {
+                    let db_ticks = tick.saturating_sub(off_t);
+                    if self.first_short_db_tick.is_none()
+                        && ticks_to_ns_u64(db_ticks, self.sample_rate_mhz)
+                            < self.min_required_deadband_ns
+                    {
+                        self.first_short_db_tick = Some(tick);
+                    }
+                    if db_ticks < self.min_db_ticks {
+                        self.min_db_ticks = db_ticks;
+                    }
+                    if db_ticks > self.max_db_ticks {
+                        self.max_db_ticks = db_ticks;
+                    }
+                }
+                self.last_both_off_tick[p] = None;
+            }
+            self.prev_state[p] = (hs_on, ls_on);
+        }
+    }
+
+    pub const fn sample_count(&self) -> usize {
+        self.sample_count
+    }
+
+    pub fn finish(self) -> PioProbeReport {
+        if self.sample_count < 2 || self.sample_rate_mhz == 0 {
+            return PioProbeReport {
+                sample_count: self.sample_count,
+                sample_rate_mhz: self.sample_rate_mhz,
+                total_span_ns: 0,
+                transition_count: 0,
+                min_deadband_ns: 0,
+                max_deadband_ns: 0,
+                overlap_events: 0,
+                first_overlap_phase: None,
+                u_hs_edges: 0,
+                est_switching_hz: 0,
+                first_violation_tick: None,
+                verdict: PioProbeVerdict::HoldNoEdges,
+            };
+        }
+
+        let span_ticks = self.last_tick.saturating_sub(self.first_tick);
+        let total_span_ns = span_ticks.saturating_mul(1_000) / (self.sample_rate_mhz as u64);
+        let est_switching_hz = match self.first_u_rise_tick {
+            Some(t0) if self.u_hs_edges >= 2 && self.last_u_rise_tick > t0 => {
+                let rise_span_ns = (self.last_u_rise_tick - t0).saturating_mul(1_000)
+                    / (self.sample_rate_mhz as u64);
+                (((self.u_hs_edges - 1) as u64).saturating_mul(1_000_000_000))
+                    .checked_div(rise_span_ns)
+                    .unwrap_or(0) as u32
+            }
+            _ => 0,
+        };
+
+        let min_deadband_ns = if self.min_db_ticks == u64::MAX {
+            0
+        } else {
+            ticks_to_ns_u64(self.min_db_ticks, self.sample_rate_mhz)
+        };
+        let max_deadband_ns = ticks_to_ns_u64(self.max_db_ticks, self.sample_rate_mhz);
+
+        let decision = decide_probe_facts(
+            self.overlap_events,
+            self.idle_unsafe_mask,
+            self.min_db_ticks != u64::MAX,
+            min_deadband_ns,
+            self.min_required_deadband_ns,
+        );
+        let sat_u32 = |v: u64| if v > u32::MAX as u64 { u32::MAX } else { v as u32 };
+        let (verdict, first_violation_tick) = match decision {
+            ProbeDecision::VetoShootThrough => {
+                let ft = sat_u32(self.first_overlap_tick);
+                (
+                    PioProbeVerdict::VetoShootThrough {
+                        phase: self.first_overlap_phase.unwrap_or(0),
+                        first_tick: ft,
+                    },
+                    Some(ft),
+                )
+            }
+            ProbeDecision::VetoIdleNotSafe => (
+                PioProbeVerdict::VetoIdleNotSafe {
+                    pin_mask: self.idle_unsafe_mask,
+                },
+                self.first_idle_tick.map(sat_u32),
+            ),
+            ProbeDecision::HoldNoEdges => (PioProbeVerdict::HoldNoEdges, None),
+            ProbeDecision::VetoDeadbandTooShort => (
+                PioProbeVerdict::VetoDeadbandTooShort { min_deadband_ns },
+                self.first_short_db_tick.map(sat_u32),
+            ),
+            ProbeDecision::PassSafeDeadband => (PioProbeVerdict::PassSafeDeadband, None),
+        };
+
+        PioProbeReport {
+            sample_count: self.sample_count,
+            sample_rate_mhz: self.sample_rate_mhz,
+            total_span_ns,
+            transition_count: (self.sample_count - 1).min(u32::MAX as usize) as u32,
+            min_deadband_ns,
+            max_deadband_ns,
+            overlap_events: self.overlap_events,
+            first_overlap_phase: self.first_overlap_phase,
+            u_hs_edges: self.u_hs_edges,
+            est_switching_hz,
+            first_violation_tick,
+            verdict,
+        }
+    }
+}
+
 /// 对 RP2040/RP2350 PIO 抓获的边沿序列执行严格物理直通与最小死区判卷。
 pub fn analyze_pio_gate_capture(
     samples: &[PioEdgeSample],
@@ -154,178 +432,11 @@ pub fn analyze_pio_gate_capture(
     ls_pol: LowSidePolarity,
     min_required_deadband_ns: u32,
 ) -> PioProbeReport {
-    if samples.len() < 2 || sample_rate_mhz == 0 {
-        return PioProbeReport {
-            sample_count: samples.len(),
-            sample_rate_mhz,
-            total_span_ns: 0,
-            transition_count: 0,
-            min_deadband_ns: 0,
-            max_deadband_ns: 0,
-            overlap_events: 0,
-            first_overlap_phase: None,
-            u_hs_edges: 0,
-            est_switching_hz: 0,
-            first_violation_tick: None,
-            verdict: PioProbeVerdict::HoldNoEdges,
-        };
+    let mut stream = PioProbeStream::new(sample_rate_mhz, ls_pol, min_required_deadband_ns);
+    for &s in samples {
+        stream.push(s);
     }
-
-    let mut min_db_ticks = u32::MAX;
-    let mut max_db_ticks = 0u32;
-    let mut overlap_events = 0u32;
-    let mut first_overlap_phase: Option<u8> = None;
-    let mut first_overlap_tick = 0u32;
-    let mut idle_unsafe_mask = 0u8;
-    let mut first_idle_tick: Option<u32> = None;
-    let mut first_short_db_tick: Option<u32> = None;
-    let mut u_hs_edges = 0u32;
-    let mut first_u_rise_tick: Option<u32> = None;
-    let mut last_u_rise_tick: u32 = 0;
-
-    // 每相追踪从「双管关断」进入「任一管导通」的死区宽度
-    let mut last_both_off_tick = [None::<u32>; 3];
-    let mut prev_state = [(false, false); 3];
-
-    for (i, s) in samples.iter().enumerate() {
-        let moe_on = (s.pins & PIN_MOE_EN) != 0;
-        let bkin_ok = (s.pins & PIN_BKIN_OK) != 0;
-
-        for p in 0..3 {
-            let (hs_on, ls_on) = phase_on_states(s.pins, p, ls_pol);
-            let both_on = hs_on && ls_on;
-            let both_off = !hs_on && !ls_on;
-
-            if i == 0 {
-                if both_off {
-                    last_both_off_tick[p] = Some(s.tick);
-                }
-                if both_on {
-                    overlap_events = overlap_events.saturating_add(1);
-                    if first_overlap_phase.is_none() {
-                        first_overlap_phase = Some(p as u8);
-                        first_overlap_tick = s.tick;
-                    }
-                }
-                if (!moe_on || !bkin_ok) && (hs_on || ls_on) {
-                    idle_unsafe_mask |= 1 << p;
-                    if first_idle_tick.is_none() {
-                        first_idle_tick = Some(s.tick);
-                    }
-                }
-                prev_state[p] = (hs_on, ls_on);
-                continue;
-            }
-
-            let (ph, pl) = prev_state[p];
-            if p == 0 && !ph && hs_on {
-                u_hs_edges = u_hs_edges.saturating_add(1);
-                if first_u_rise_tick.is_none() {
-                    first_u_rise_tick = Some(s.tick);
-                }
-                last_u_rise_tick = s.tick;
-            }
-            if (!moe_on || !bkin_ok) && (hs_on || ls_on) {
-                idle_unsafe_mask |= 1 << p;
-                if first_idle_tick.is_none() {
-                    first_idle_tick = Some(s.tick);
-                }
-            }
-            if both_on && !(ph && pl) {
-                overlap_events = overlap_events.saturating_add(1);
-                if first_overlap_phase.is_none() {
-                    first_overlap_phase = Some(p as u8);
-                    first_overlap_tick = s.tick;
-                }
-            }
-            if both_off && (ph || pl) {
-                last_both_off_tick[p] = Some(s.tick);
-            } else if !both_off && !ph && !pl {
-                if let Some(off_t) = last_both_off_tick[p] {
-                    let db_ticks = s.tick.saturating_sub(off_t);
-                    if first_short_db_tick.is_none()
-                        && ticks_to_ns(db_ticks, sample_rate_mhz) < min_required_deadband_ns
-                    {
-                        first_short_db_tick = Some(s.tick);
-                    }
-                    if db_ticks < min_db_ticks {
-                        min_db_ticks = db_ticks;
-                    }
-                    if db_ticks > max_db_ticks {
-                        max_db_ticks = db_ticks;
-                    }
-                }
-                last_both_off_tick[p] = None;
-            }
-            prev_state[p] = (hs_on, ls_on);
-        }
-    }
-
-    let span_ticks = samples[samples.len() - 1]
-        .tick
-        .saturating_sub(samples[0].tick);
-    let total_span_ns = (span_ticks as u64).saturating_mul(1_000) / (sample_rate_mhz as u64);
-    let est_switching_hz = match first_u_rise_tick {
-        Some(t0) if u_hs_edges >= 2 && last_u_rise_tick > t0 => {
-            let rise_span_ns = ((last_u_rise_tick - t0) as u64).saturating_mul(1_000)
-                / (sample_rate_mhz as u64);
-            (((u_hs_edges - 1) as u64).saturating_mul(1_000_000_000))
-                .checked_div(rise_span_ns)
-                .unwrap_or(0) as u32
-        }
-        _ => 0,
-    };
-
-    let min_deadband_ns = if min_db_ticks == u32::MAX {
-        0
-    } else {
-        ticks_to_ns(min_db_ticks, sample_rate_mhz)
-    };
-    let max_deadband_ns = ticks_to_ns(max_db_ticks, sample_rate_mhz);
-
-    let decision = decide_probe_facts(
-        overlap_events,
-        idle_unsafe_mask,
-        min_db_ticks != u32::MAX,
-        min_deadband_ns,
-        min_required_deadband_ns,
-    );
-    let (verdict, first_violation_tick) = match decision {
-        ProbeDecision::VetoShootThrough => (
-            PioProbeVerdict::VetoShootThrough {
-                phase: first_overlap_phase.unwrap_or(0),
-                first_tick: first_overlap_tick,
-            },
-            Some(first_overlap_tick),
-        ),
-        ProbeDecision::VetoIdleNotSafe => (
-            PioProbeVerdict::VetoIdleNotSafe {
-                pin_mask: idle_unsafe_mask,
-            },
-            first_idle_tick,
-        ),
-        ProbeDecision::HoldNoEdges => (PioProbeVerdict::HoldNoEdges, None),
-        ProbeDecision::VetoDeadbandTooShort => (
-            PioProbeVerdict::VetoDeadbandTooShort { min_deadband_ns },
-            first_short_db_tick,
-        ),
-        ProbeDecision::PassSafeDeadband => (PioProbeVerdict::PassSafeDeadband, None),
-    };
-
-    PioProbeReport {
-        sample_count: samples.len(),
-        sample_rate_mhz,
-        total_span_ns,
-        transition_count: (samples.len() - 1) as u32,
-        min_deadband_ns,
-        max_deadband_ns,
-        overlap_events,
-        first_overlap_phase,
-        u_hs_edges,
-        est_switching_hz,
-        first_violation_tick,
-        verdict,
-    }
+    stream.finish()
 }
 
 /// 生成一段标准 `125 MHz` (`8 ns/tick`) 合成三相门极抓波样本（供自检与无实物预演）。

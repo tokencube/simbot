@@ -1,0 +1,28 @@
+name: "Simbot Hardware Preflight"
+description: "Run offline zero-dependency hardware safety checks (pwm-check, pin-check, mcap-check, twin-drift) in CI."
+inputs:
+  command:
+    description: "Subcommand to run (pwm-check | pin-check | mcap-check | twin-drift)"
+    required: true
+  args:
+    description: "Arguments passed directly to simbot <command>"
+    required: true
+  ref:
+    description: "Git ref of tokencube/simbot to build when simbot is not already installed"
+    required: false
+    default: "main"
+runs:
+  using: "composite"
+  steps:
+    - name: Install simbot CLI if absent
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v simbot >/dev/null 2>&1; then
+          cargo install --locked --git https://github.com/tokencube/simbot --branch "${{ inputs.ref }}" simbot
+        fi
+    - name: Run simbot preflight check
+      shell: bash
+      run: |
+        set -euo pipefail
+        simbot "${{ inputs.command }}" ${{ inputs.args }}

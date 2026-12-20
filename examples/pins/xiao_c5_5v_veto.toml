@@ -1,0 +1,9 @@
+# Counterexample: 5V UART TX wired directly into 3.3V-only XIAO ESP32-C5 pin D6.
+board = "xiao-esp32c5"
+power_stage = false
+
+[[wire]]
+signal = "ESC_UART_5V_TX"
+pin = "D6"
+role = "uart"
+voltage_mv = 5000

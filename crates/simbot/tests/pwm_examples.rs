@@ -1,6 +1,8 @@
 //! The three example captures in `examples/pwm` must keep their documented verdicts.
 
-use simbot_cli::pwm::{check_capture, parse_bridge_spec, parse_vcd};
+use simbot_cli::mcap::stream_check_mcap;
+use simbot_cli::pin_check::{check_wiring, parse_wiring_spec};
+use simbot_cli::pwm::{check_capture, parse_bridge_spec, parse_vcd, stream_check_csv, stream_check_vcd};
 
 const SPEC: &str = include_str!("../../../examples/pwm/bridge.toml");
 
@@ -47,4 +49,77 @@ fn moving_deadband_one_ns_across_threshold_flips_verdict() {
     let below = check_capture(&parse_vcd(&make(499), &spec).unwrap(), &spec);
     assert_eq!(at.verdict.code(), "PASS_SAFE_DEADBAND");
     assert_eq!(below.verdict.code(), "VETO_DEADBAND_TOO_SHORT");
+}
+
+#[test]
+fn streaming_vcd_matches_in_memory_and_csv_passes() {
+    let spec = parse_bridge_spec(SPEC).unwrap();
+    for vcd in [
+        include_str!("../../../examples/pwm/compliant_750ns.vcd"),
+        include_str!("../../../examples/pwm/short_deadband_200ns.vcd"),
+        include_str!("../../../examples/pwm/polarity_flip.vcd"),
+    ] {
+        let mem = check_capture(&parse_vcd(vcd, &spec).unwrap(), &spec);
+        let st = stream_check_vcd(vcd.as_bytes(), &spec).unwrap();
+        assert_eq!(mem, st.report);
+        assert_eq!(st.format, "vcd");
+        assert_eq!(st.bytes_processed, vcd.len() as u64);
+    }
+
+    let csv = include_str!("../../../examples/pwm/saleae_pass.csv");
+    let st_csv = stream_check_csv(csv.as_bytes(), &spec).unwrap();
+    assert_eq!(st_csv.format, "csv");
+    assert_eq!(st_csv.report.verdict.code(), "PASS_SAFE_DEADBAND");
+    assert_eq!(st_csv.report.min_deadband_ns, 750);
+    assert_eq!(st_csv.report.overlap_events, 0);
+}
+
+#[test]
+fn pin_check_examples_keep_documented_verdicts() {
+    let pass_spec =
+        parse_wiring_spec(include_str!("../../../examples/pins/xiao_c5_probe_pass.toml")).unwrap();
+    assert_eq!(check_wiring(&pass_spec).verdict.code(), "PASS_SAFE_WIRING");
+
+    let ov_spec =
+        parse_wiring_spec(include_str!("../../../examples/pins/xiao_c5_5v_veto.toml")).unwrap();
+    let ov_rep = check_wiring(&ov_spec);
+    assert_eq!(ov_rep.verdict.code(), "VETO_OVERVOLTAGE");
+    assert_eq!(ov_rep.first_violation_pin_max_mv, Some(3300));
+
+    let bkin_spec = parse_wiring_spec(include_str!(
+        "../../../examples/pins/stm32_tim1_missing_bkin_veto.toml"
+    ))
+    .unwrap();
+    assert_eq!(
+        check_wiring(&bkin_spec).verdict.code(),
+        "VETO_POWER_STAGE_MISSING_BKIN"
+    );
+}
+
+#[test]
+fn mcap_examples_keep_documented_verdicts() {
+    let ok = stream_check_mcap(
+        include_bytes!("../../../examples/mcap/compliant_imu_100hz.mcap").as_slice(),
+        50,
+    )
+    .unwrap();
+    assert_eq!(ok.report.verdict.code(), "PASS_VALID_MCAP");
+    assert_eq!(ok.report.message_count, 5);
+    assert_eq!(ok.report.crc_checks_passed, 1);
+
+    let rb = stream_check_mcap(
+        include_bytes!("../../../examples/mcap/clock_rollback_veto.mcap").as_slice(),
+        50,
+    )
+    .unwrap();
+    assert_eq!(rb.report.verdict.code(), "VETO_CLOCK_ROLLBACK");
+    assert_eq!(rb.report.first_violation_index, Some(2));
+
+    let gap = stream_check_mcap(
+        include_bytes!("../../../examples/mcap/sensor_gap_veto.mcap").as_slice(),
+        50,
+    )
+    .unwrap();
+    assert_eq!(gap.report.verdict.code(), "VETO_FRAME_GAP_EXCEEDED");
+    assert_eq!(gap.report.first_violation_index, Some(2));
 }

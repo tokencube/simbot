@@ -1,0 +1,27 @@
+# Seeed XIAO ESP32-C5 pocket PWM probe wiring (3.3V-safe).
+board = "xiao-esp32c5"
+power_stage = false
+
+[[wire]]
+signal = "UH_PROBE"
+pin = "D0"
+role = "digital_in"
+voltage_mv = 3300
+
+[[wire]]
+signal = "UL_PROBE"
+pin = "D1"
+role = "digital_in"
+voltage_mv = 3300
+
+[[wire]]
+signal = "OLED_SDA"
+pin = "D4"
+role = "i2c"
+voltage_mv = 3300
+
+[[wire]]
+signal = "OLED_SCL"
+pin = "D5"
+role = "i2c"
+voltage_mv = 3300
