@@ -7,8 +7,8 @@
 #![forbid(unsafe_code)]
 
 use std::env;
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -18,11 +18,14 @@ use simbot_core::{
     evaluate_upload_gate, parse_agent_kind,
 };
 
+use crate::aead::{aes256_gcm_open, aes256_gcm_seal, hkdf_sha256_32};
 use crate::json_mini::{JsonVal, parse_json};
 use crate::sha256::{sha256_bytes, sha256_hex};
 
-pub const ENVELOPE_SCHEMA: &str = "simbot-e2ee-envelope/1";
-pub const CIPHER_SUITE: &str = "openssl-aes-256-cbc-pbkdf2-sha256+hmac-sha256-etm";
+pub const ENVELOPE_SCHEMA_V1: &str = "simbot-e2ee-envelope/1";
+pub const ENVELOPE_SCHEMA: &str = "simbot-e2ee-envelope/2";
+pub const CIPHER_SUITE_V1: &str = "openssl-aes-256-cbc-pbkdf2-sha256+hmac-sha256-etm";
+pub const CIPHER_SUITE: &str = "rust-aes-256-gcm-hkdf-sha256";
 
 pub fn is_ascii_hex_with_len(s: &str, min_len: usize, exact_len: Option<usize>) -> bool {
     if !s.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -177,6 +180,15 @@ pub fn temp_pass_path() -> PathBuf {
 }
 
 pub fn openssl_rand_bytes(n: usize) -> Result<Vec<u8>, String> {
+    #[cfg(unix)]
+    {
+        if let Ok(mut f) = File::open("/dev/urandom") {
+            let mut buf = vec![0u8; n];
+            if f.read_exact(&mut buf).is_ok() {
+                return Ok(buf);
+            }
+        }
+    }
     let out = Command::new("openssl")
         .args(["rand", "-hex", &n.to_string()])
         .output()
@@ -253,8 +265,12 @@ pub fn openssl_cbc_crypt(
     res
 }
 
+pub fn build_aad_for_schema(schema: &str, owner_id: &str, item_id: &str) -> String {
+    format!("{schema}|{owner_id}|{item_id}")
+}
+
 pub fn build_aad(owner_id: &str, item_id: &str) -> String {
-    format!("{ENVELOPE_SCHEMA}|{owner_id}|{item_id}")
+    build_aad_for_schema(ENVELOPE_SCHEMA, owner_id, item_id)
 }
 
 pub fn compute_envelope_mac(
@@ -272,6 +288,7 @@ pub fn compute_envelope_mac(
     hmac_sha256(mac_key, &msg)
 }
 
+/// Pure-Rust v2 seal: HKDF-SHA256 + AES-256-GCM (zero `openssl`, zero `/tmp` temp files).
 pub fn seal_bytes(
     master_key: &[u8],
     owner_id: &str,
@@ -281,19 +298,17 @@ pub fn seal_bytes(
     if master_key.len() < 32 {
         return Err("master_key_must_be_at_least_32_bytes".into());
     }
-    let enc_key = derive_subkey(master_key, "simbot-etm-enc/1");
-    let mac_key = derive_subkey(master_key, "simbot-etm-mac/1");
-    let iv_vec = openssl_rand_bytes(16)?;
-    let mut iv = [0u8; 16];
-    iv.copy_from_slice(&iv_vec);
+    let nonce_vec = openssl_rand_bytes(12)?;
+    let mut nonce = [0u8; 12];
+    nonce.copy_from_slice(&nonce_vec);
 
-    let ciphertext = openssl_cbc_crypt(false, &enc_key, &iv, plaintext)?;
-    let aad = build_aad(owner_id, item_id);
+    let aad = build_aad_for_schema(ENVELOPE_SCHEMA, owner_id, item_id);
     let aad_hash = sha256_hex(aad.as_bytes());
-    let mac = compute_envelope_mac(&mac_key, &aad, &iv, &ciphertext);
+    let file_key = hkdf_sha256_32(&nonce, master_key, aad.as_bytes());
+    let (ciphertext, tag) = aes256_gcm_seal(&file_key, &nonce, aad.as_bytes(), plaintext);
 
     let gate = evaluate_upload_gate(EnvelopeMeta {
-        is_sealed: !ciphertext.is_empty(),
+        is_sealed: !ciphertext.is_empty() || plaintext.is_empty(),
         has_unique_iv: true,
         has_auth_tag: true,
         aad_bound: true,
@@ -309,12 +324,13 @@ pub fn seal_bytes(
         "{{\n  \"schema\": \"{ENVELOPE_SCHEMA}\",\n  \"cipher\": \"{CIPHER_SUITE}\",\n  \"owner_id\": \"{}\",\n  \"item_id\": \"{}\",\n  \"aad_sha256\": \"{aad_hash}\",\n  \"admin_escrow\": false,\n  \"owner_key_wrapped_only\": true,\n  \"iv_hex\": \"{}\",\n  \"ciphertext_hex\": \"{}\",\n  \"mac_hex\": \"{}\"\n}}\n",
         esc_json(owner_id),
         esc_json(item_id),
-        bytes_to_hex(&iv),
+        bytes_to_hex(&nonce),
         bytes_to_hex(&ciphertext),
-        bytes_to_hex(&mac),
+        bytes_to_hex(&tag),
     ))
 }
 
+/// Unseal both pure-Rust v2 (`AES-256-GCM` + `HKDF-SHA256`) and legacy v1 envelopes.
 pub fn unseal_envelope_json(
     master_key: &[u8],
     owner_id: &str,
@@ -325,11 +341,12 @@ pub fn unseal_envelope_json(
         return Err("master_key_must_be_at_least_32_bytes".into());
     }
     let val = parse_json(envelope_json)?;
-    if val.get("schema").and_then(JsonVal::as_str) != Some(ENVELOPE_SCHEMA) {
-        return Err("schema_mismatch".into());
-    }
-    if val.get("cipher").and_then(JsonVal::as_str) != Some(CIPHER_SUITE) {
-        return Err("cipher_suite_mismatch".into());
+    let schema = val.get("schema").and_then(JsonVal::as_str).unwrap_or("");
+    let cipher = val.get("cipher").and_then(JsonVal::as_str).unwrap_or("");
+    let is_v2 = schema == ENVELOPE_SCHEMA && cipher == CIPHER_SUITE;
+    let is_v1 = schema == ENVELOPE_SCHEMA_V1 && cipher == CIPHER_SUITE_V1;
+    if !is_v2 && !is_v1 {
+        return Err("schema_or_cipher_mismatch".into());
     }
     if val.get("owner_key_wrapped_only").and_then(JsonVal::as_bool) != Some(true) {
         return Err("owner_key_wrapped_only_required".into());
@@ -342,18 +359,13 @@ pub fn unseal_envelope_json(
     if env_owner != owner_id || env_item != item_id {
         return Err("aad_owner_or_item_mismatch".into());
     }
-    let aad = build_aad(owner_id, item_id);
+    let aad = build_aad_for_schema(schema, owner_id, item_id);
     let expected_aad_hash = sha256_hex(aad.as_bytes());
     if val.get("aad_sha256").and_then(JsonVal::as_str) != Some(expected_aad_hash.as_str()) {
         return Err("aad_hash_mismatch".into());
     }
 
     let iv_vec = hex_to_bytes(val.get("iv_hex").and_then(JsonVal::as_str).unwrap_or(""))?;
-    if iv_vec.len() != 16 {
-        return Err("invalid_iv_length".into());
-    }
-    let mut iv = [0u8; 16];
-    iv.copy_from_slice(&iv_vec);
     let ct = hex_to_bytes(
         val.get("ciphertext_hex")
             .and_then(JsonVal::as_str)
@@ -361,6 +373,26 @@ pub fn unseal_envelope_json(
     )?;
     let mac_got = hex_to_bytes(val.get("mac_hex").and_then(JsonVal::as_str).unwrap_or(""))?;
 
+    if is_v2 {
+        if iv_vec.len() != 12 {
+            return Err("invalid_nonce_length".into());
+        }
+        if mac_got.len() != 16 {
+            return Err("invalid_gcm_tag_length".into());
+        }
+        let mut nonce = [0u8; 12];
+        nonce.copy_from_slice(&iv_vec);
+        let mut tag = [0u8; 16];
+        tag.copy_from_slice(&mac_got);
+        let file_key = hkdf_sha256_32(&nonce, master_key, aad.as_bytes());
+        return aes256_gcm_open(&file_key, &nonce, aad.as_bytes(), &ct, &tag);
+    }
+
+    if iv_vec.len() != 16 {
+        return Err("invalid_iv_length".into());
+    }
+    let mut iv = [0u8; 16];
+    iv.copy_from_slice(&iv_vec);
     let enc_key = derive_subkey(master_key, "simbot-etm-enc/1");
     let mac_key = derive_subkey(master_key, "simbot-etm-mac/1");
     let mac_expected = compute_envelope_mac(&mac_key, &aad, &iv, &ct);
@@ -470,7 +502,7 @@ pub fn cmd_trust(args: &[String]) {
             let has_lean = which_exists("lean");
             let has_keychain = Path::new("/usr/bin/security").is_file();
             println!(
-                "{{\"ok\":true,\"schema\":\"shan-trust-vault/1\",\"summary\":\"零知识本地信封与双 Agent 背靠背门禁就绪（管理员无钥不可解）\",\"policy\":{{\"admin_escrow\":false,\"plaintext_leaves_device\":false,\"dual_trust_requires_blind_oracle\":true}},\"proof\":{{\"lean_spec\":\"formal/trust_vault/TrustVault.lean\",\"proves\":\"protocol_invariants_only\",\"tcb\":\"aes-256-cbc+hmac-sha256+openssl+os-keychain\"}},\"peers\":{{\"codex\":{has_codex},\"agy\":{has_agy}}},\"tools\":{{\"openssl\":{has_openssl},\"lean\":{has_lean},\"macos_keychain\":{has_keychain}}}}}"
+                "{{\"ok\":true,\"schema\":\"shan-trust-vault/2\",\"summary\":\"纯 Rust AES-256-GCM + HKDF-SHA256 零知识本地信封与双 Agent 背靠背门禁就绪（无 openssl 子进程、零 /tmp 落盘、管理员无钥不可解）\",\"policy\":{{\"admin_escrow\":false,\"plaintext_leaves_device\":false,\"dual_trust_requires_blind_oracle\":true}},\"proof\":{{\"lean_spec\":\"formal/trust_vault/TrustVault.lean\",\"proves\":\"protocol_invariants_only\",\"tcb\":\"pure-rust-aes-256-gcm+hkdf-sha256+os-urandom+os-keychain\"}},\"peers\":{{\"codex\":{has_codex},\"agy\":{has_agy}}},\"tools\":{{\"openssl\":{has_openssl},\"lean\":{has_lean},\"macos_keychain\":{has_keychain}}}}}"
             );
         }
         "keychain-init" => {

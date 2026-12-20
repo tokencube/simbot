@@ -3,6 +3,8 @@
 
 #![forbid(unsafe_code)]
 
+#[doc(hidden)]
+pub mod aead;
 pub mod commands;
 #[doc(hidden)]
 pub mod json_mini;
