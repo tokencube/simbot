@@ -309,6 +309,9 @@ impl UsbSnapshot {
 
 fn parse_hex_u16(raw: &str) -> u16 {
     let tok = raw.split_whitespace().next().unwrap_or("");
+    if tok.eq_ignore_ascii_case("apple_vendor_id") {
+        return 0x05ac;
+    }
     let cleaned = tok
         .trim()
         .strip_prefix("0x")

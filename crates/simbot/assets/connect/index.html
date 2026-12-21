@@ -109,6 +109,26 @@ body.embedded .wrap{max-width:none;padding:4px 0 12px}
 /* Command bar */
 .cmd-bar{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
 .cmd-bar input{flex:1 1 220px;min-width:0;padding:9px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--panel);color:var(--fg);font-family:var(--mono);font-size:.85rem}
+.rpc-deck{margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
+.rpc-chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.rpc-chip{appearance:none;border:1px solid var(--line-strong);background:var(--bg);color:var(--fg);padding:3px 9px;border-radius:999px;font-family:var(--mono);font-size:.73rem;cursor:pointer;transition:background .12s,border-color .12s}
+.rpc-chip:hover{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.rpc-chip.host{border-color:#bfe3d0;background:#eef8f2;color:#145c38}
+.rpc-chip.host:hover{background:#dcf2e5;border-color:#177245}
+.rpc-result-wrap{display:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.rpc-result-wrap.show{display:block}
+.rpc-result-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--panel-alt);border-bottom:1px solid var(--line);font-size:.76rem;flex-wrap:wrap}
+.pin-filter-bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.pin-filter-chips{display:flex;flex-wrap:wrap;gap:4px}
+.pf-chip{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--muted);padding:2px 7px;border-radius:999px;font:inherit;font-size:.71rem;cursor:pointer}
+.pf-chip.active{background:var(--fg);color:#fffdf8;border-color:var(--fg)}
+.pin-search{padding:3px 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--panel);color:var(--fg);font-family:var(--mono);font-size:.74rem;width:130px;min-width:90px}
+.pin-hit.dimmed{opacity:.18}
+.toast-bar{position:fixed;right:16px;bottom:16px;z-index:9999;padding:8px 14px;border-radius:10px;background:#1e2328;color:#fffdf8;font-size:.8rem;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,.22);display:none;align-items:center;gap:8px;max-width:min(420px,calc(100vw - 32px))}
+.toast-bar.show{display:inline-flex}
+.toast-dot{width:8px;height:8px;border-radius:50%;background:#4ade80;flex:none}
+.toast-bar.warn .toast-dot{background:#fbbf24}
+.toast-bar.err .toast-dot{background:#f87171}
 /* Foldable Hardware Toolbox */
 details.toolbox{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
 details.toolbox>summary{cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -154,6 +174,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         <button type="button" data-transport="ble_nus" id="trBle">BLE</button>
       </div>
       <button type="button" class="btn sm" id="langBtn">简体</button>
+      <button type="button" class="btn sm" id="deskNavBtn" style="display:none">Desk USB &amp; TQK</button>
       <a class="btn sm" href="/connect/llms.txt" id="llmsLink">llms.txt</a>
       <a class="btn sm" href="/auth/login" id="signinLink" data-i18n="signInSync">Sign in to sync</a>
     </div>
@@ -213,8 +234,26 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         </div>
       </div>
 
+      <div class="pin-filter-bar" id="pinFilterBar">
+        <div class="pin-filter-chips">
+          <button type="button" class="pf-chip active" data-pfilter="all">All</button>
+          <button type="button" class="pf-chip" data-pfilter="power">Power/GND</button>
+          <button type="button" class="pf-chip" data-pfilter="i2c">I2C</button>
+          <button type="button" class="pf-chip" data-pfilter="spi">SPI</button>
+          <button type="button" class="pf-chip" data-pfilter="uart">UART</button>
+          <button type="button" class="pf-chip" data-pfilter="pwm">PWM</button>
+          <button type="button" class="pf-chip" data-pfilter="adc">ADC</button>
+          <button type="button" class="pf-chip" data-pfilter="1v8">1.8V</button>
+          <button type="button" class="pf-chip" data-pfilter="warn">Strap/Res</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input type="search" class="pin-search" id="pinSearchInput" placeholder="Search pin..." aria-label="Search pin">
+          <span class="pill" id="pinCountPill">14 pins</span>
+        </div>
+      </div>
+
       <div class="twin-svg-wrap">
-        <svg class="twin-svg" viewBox="0 0 540 326" role="img" aria-label="Interactive PCB hardware digital twin with live wiring" id="twinSvg"></svg>
+        <svg class="twin-svg" viewBox="0 0 560 326" role="img" aria-label="Interactive PCB hardware digital twin with live wiring" id="twinSvg"></svg>
       </div>
 
       <div class="preset-row">
@@ -289,6 +328,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
           <code id="pinCliHint">simbot pin-check --list-boards</code>
           <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button type="button" class="btn sm primary" id="wireSelectedPinBtn" data-i18n="wirePinBtn">+ Wire Pin</button>
             <button type="button" class="btn sm" id="sim5vVetoBtn" data-i18n="sim5vVeto">5V Veto Demo</button>
             <button type="button" class="btn sm" id="openWiringTabBtn" data-i18n="editWiring">Edit Wiring</button>
             <button type="button" class="btn sm" id="copyPinCliBtn">Copy CLI</button>
@@ -309,10 +349,52 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   </section>
 
   <form class="cmd-bar" id="cmdForm">
-    <input id="cmdInput" placeholder="simbot-c5-rpc/1 verb: status · board.inspect · probe.run · probe.vcd · beep · say" autocomplete="off">
+    <input id="cmdInput" list="rpcVerbList" placeholder="Click a chip below or type: status · board.inspect · probe.run · host.usb · host.tqk" autocomplete="off">
+    <datalist id="rpcVerbList">
+      <option value="status">Board live status (firmware, temp, Vbat, Wi-Fi)</option>
+      <option value="board.inspect">Chip info, flash partitions &amp; live GPIO levels</option>
+      <option value="probe.run">Run 4-ch D0-D3 PWM deadband probe</option>
+      <option value="probe.vcd">Fetch 4-ch VCD waveform to oscilloscope</option>
+      <option value="beep">Trigger D10 buzzer short beep</option>
+      <option value="say">Display / announce message on board</option>
+      <option value="card.ack">Acknowledge active alert card</option>
+      <option value="host.usb">Local host USB tree &amp; power budget (no board needed)</option>
+      <option value="host.adb">Local ADB targets (e.g. HD-RK3506-EVB)</option>
+      <option value="host.tqk">Run 15/15 ISO 26262-8 / DO-330 self-qualification</option>
+      <option value="host.ports">Rescan local USB serial ports</option>
+    </datalist>
     <button type="submit" class="btn primary" id="cmdRunBtn">Run RPC</button>
     <button type="button" class="btn" id="copyCliBtn">Copy CLI</button>
   </form>
+
+  <div class="rpc-deck" id="rpcDeck">
+    <div class="rpc-chips">
+      <span class="card-sub" style="font-weight:600;margin-right:2px" data-i18n="rpcChipsLabel">Try RPC:</span>
+      <button type="button" class="rpc-chip" data-rpc-chip="status" title="Read live board firmware, temperature, voltage">status</button>
+      <button type="button" class="rpc-chip" data-rpc-chip="board.inspect" title="Read chip info, partitions and all GPIO levels">board.inspect</button>
+      <button type="button" class="rpc-chip" data-rpc-chip="probe.run" title="Run 4-channel D0-D3 PWM gate-drive probe">probe.run</button>
+      <button type="button" class="rpc-chip" data-rpc-chip="probe.vcd" title="Fetch VCD waveform into the 4-Ch Scope">probe.vcd</button>
+      <button type="button" class="rpc-chip" data-rpc-chip="beep" title="Short audible beep on D10 buzzer">beep</button>
+      <button type="button" class="rpc-chip" data-rpc-chip="card.ack" title="Acknowledge alert on OLED">card.ack</button>
+      <button type="button" class="rpc-chip host" data-rpc-chip="host.usb" title="Local Rust USB tree &amp; power budget">host.usb</button>
+      <button type="button" class="rpc-chip host" data-rpc-chip="host.adb" title="Local ADB devices (e.g. RK3506)">host.adb</button>
+      <button type="button" class="rpc-chip host" data-rpc-chip="host.tqk" title="Run 15/15 ISO 26262-8 TQL-5 self-qualification">host.tqk</button>
+    </div>
+    <div class="rpc-result-wrap" id="rpcResultWrap">
+      <div class="rpc-result-head">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span class="pill" id="rpcStatusPill">idle</span>
+          <strong id="rpcResultVerb" style="font-family:var(--mono)"></strong>
+          <span class="card-sub" id="rpcResultSummary"></span>
+        </div>
+        <div style="display:flex;gap:5px">
+          <button type="button" class="btn sm" id="copyRpcOutBtn">Copy JSON</button>
+          <button type="button" class="btn sm" id="closeRpcOutBtn">Hide</button>
+        </div>
+      </div>
+      <pre class="log" id="rpcResultPre" style="border-radius:0;max-height:200px"></pre>
+    </div>
+  </div>
 
   <details class="toolbox" id="toolbox">
     <summary>
@@ -321,6 +403,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     </summary>
     <div class="tabs" role="tablist">
       <button type="button" class="btn sm active" data-tab="wiring">Wiring &amp; Pin Safety</button>
+      <button type="button" class="btn sm" data-tab="desk">Desk USB · ADB · TQK</button>
       <button type="button" class="btn sm" data-tab="scope">4-Ch PWM Scope (VCD)</button>
       <button type="button" class="btn sm" data-tab="board">Board &amp; Partitions</button>
       <button type="button" class="btn sm" data-tab="gpio">GPIO Live Matrix</button>
@@ -436,6 +519,40 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       </div>
     </div>
 
+    <!-- Tab 2: Desk Hardware (Live USB Tree, ADB Targets, 15/15 ISO 26262 TQK) -->
+    <div class="tab-pane" id="pane-desk">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Desk Hardware · USB Tree · ADB · 15/15 ISO 26262 TQK</div>
+            <div class="card-sub">Powered directly by local Rust `simbot ui` backend (zero external tools)</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm primary" id="btnRefreshDesk">Refresh All</button>
+            <button type="button" class="btn sm" id="btnRunDeskTqk">Run 15/15 TQK</button>
+          </div>
+        </div>
+        <div class="kv" style="margin-bottom:10px">
+          <div class="kv-box"><div class="kv-k">USB Devices / Lab Matches</div><div class="kv-v" id="dkUsbCount">—</div></div>
+          <div class="kv-box"><div class="kv-k">ADB Targets (:5037)</div><div class="kv-v" id="dkAdbCount">—</div></div>
+          <div class="kv-box"><div class="kv-k">ISO 26262 / DO-330 TQK</div><div class="kv-v" id="dkTqkScore">—</div></div>
+          <div class="kv-box"><div class="kv-k">USB Power Warnings</div><div class="kv-v" id="dkUsbWarn">—</div></div>
+        </div>
+        <div class="tbl-scroll" style="margin-bottom:10px">
+          <table class="tbl">
+            <thead><tr><th>VID:PID</th><th>Device</th><th>Class / Board</th><th>Power</th><th>Port / Serial</th></tr></thead>
+            <tbody id="dkUsbTbody"><tr><td colspan="5" style="color:var(--muted)">Click Refresh All (requires local `simbot ui`).</td></tr></tbody>
+          </table>
+        </div>
+        <div class="tbl-scroll">
+          <table class="tbl">
+            <thead><tr><th>Req ID</th><th>Domain</th><th>Safety Verification</th><th>Result</th></tr></thead>
+            <tbody id="dkTqkTbody"><tr><td colspan="4" style="color:var(--muted)">Click Run 15/15 TQK to verify live binary SHA-256 and all safety requirements.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- Tab 4: GPIO Live Matrix -->
     <div class="tab-pane" id="pane-gpio">
       <div class="card">
@@ -504,6 +621,8 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   </footer>
 </div>
 
+<div class="toast-bar" id="toastBar" role="status" aria-live="polite"><span class="toast-dot"></span><span id="toastText"></span></div>
+
 <script>
 (() => {
   'use strict';
@@ -535,42 +654,77 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     },
     'hd-rk3506-evb': {
       slug: 'hd-rk3506-evb',
-      title: 'Vanxoak HD-RK3506-EVB V1 · Linux Edge Twin',
-      metaEn: '3× Cortex-A7 · Mixed 1.8V SARADC / 3.3V UART-I2C · Real-silicon verified',
-      metaZh: '三核 Cortex-A7 · 混压 1.8V SARADC / 3.3V 串口总线 · 实板实测护栏',
+      title: 'Vanxoak HD-RK3506-EVB V1 · 26-Pin Linux Edge Twin',
+      metaEn: '26 physical header & bus pins · Mixed 1.8V SARADC / 3.3V UART-I2C-SPI-PWM · Real-silicon verified',
+      metaZh: '26 路实板排针与总线 · 混压 1.8V SARADC / 3.3V 串口与 Matrix IO · 实板实测护栏',
       logicMv: 3300,
       hasOled: false,
       pins: [
-        { name: 'SARADC_IN0', side: 'left', idx: 0, gpio: null, alias: 'IIO_CH0', role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC (1.758 mV/LSB) · STRICT 1.8V MAX' },
-        { name: 'SARADC_IN1', side: 'left', idx: 1, gpio: null, alias: 'IIO_CH1', role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX (no 3.3V)' },
-        { name: 'SARADC_IN2', side: 'left', idx: 2, gpio: null, alias: 'IIO_CH2', role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX' },
-        { name: 'SARADC_IN3', side: 'left', idx: 3, gpio: null, alias: 'IIO_CH3', role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX' },
-        { name: 'I2C0_SCL',   side: 'left', idx: 4, gpio: null, alias: 'I2C0',    role: 'i2c_bus',    maxMv: 3300, caps: ['digital_in','digital_out','i2c'], note: '/dev/i2c-0 · 3.3V domain' },
-        { name: 'I2C0_SDA',   side: 'left', idx: 5, gpio: null, alias: 'I2C0',    role: 'i2c_bus',    maxMv: 3300, caps: ['digital_in','digital_out','i2c'], note: '/dev/i2c-0 · 3.3V domain' },
-        { name: 'PWM0',       side: 'left', idx: 6, gpio: null, alias: 'PWMCHIP0',role: 'pwm_out',    maxMv: 3300, caps: ['digital_in','digital_out','pwm'], note: '/sys/class/pwm/pwmchip0 · 3.3V' },
-        { name: 'UART1_RX',   side: 'right', idx: 0, gpio: null, alias: 'TTYS1_RX', role: 'crsf_rx',  maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS1 · ELRS CRSF 420kbaud RX' },
-        { name: 'UART1_TX',   side: 'right', idx: 1, gpio: null, alias: 'TTYS1_TX', role: 'crsf_tx',  maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS1 · 3.3V UART TX' },
-        { name: 'UART2_TX',   side: 'right', idx: 2, gpio: null, alias: 'TTYS2_TX', role: 'foc_tx',   maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS2 · STM32 FOC MAVLink2 TX' },
-        { name: 'UART2_RX',   side: 'right', idx: 3, gpio: null, alias: 'TTYS2_RX', role: 'foc_rx',   maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS2 · STM32 FOC MAVLink2 RX' },
-        { name: 'UART3_RX',   side: 'right', idx: 4, gpio: null, alias: 'TTYS3_RX', role: 'mcu_rx',   maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS3 · XIAO-C5 / LiDAR UART RX' },
-        { name: 'RMIO_0',     side: 'right', idx: 5, gpio: 0,    alias: 'GPIO0_A0', role: 'rmio',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','uart','i2c','spi'], note: 'Matrix IO 3.3V (5×32 gpiochip0..4)' },
-        { name: 'TTYFIQ0_TX', side: 'right', idx: 6, gpio: null, alias: 'DEBUG_TX', role: 'reserved', maxMv: 3300, caps: [], reserved: true, note: 'Kernel FIQ console · RESERVED BUS' }
+        { name: '3V3',        physPin: 1,  side: 'left',  idx: 0,  gpio: null, alias: 'VDD_3V3',  role: 'power_3v3',  maxMv: 3300, caps: [], rail: true, note: '3.3V IO domain rail' },
+        { name: '1V8',        physPin: 3,  side: 'left',  idx: 1,  gpio: null, alias: 'VDD_1V8',  role: 'power_1v8',  maxMv: 1800, caps: [], rail: true, note: '1.8V analog/SARADC reference rail' },
+        { name: 'SARADC_IN0', physPin: 5,  side: 'left',  idx: 2,  gpio: null, alias: 'IIO_CH0',  role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC (1.758 mV/LSB) · STRICT 1.8V MAX' },
+        { name: 'SARADC_IN1', physPin: 7,  side: 'left',  idx: 3,  gpio: null, alias: 'IIO_CH1',  role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX (no 3.3V)' },
+        { name: 'SARADC_IN2', physPin: 9,  side: 'left',  idx: 4,  gpio: null, alias: 'IIO_CH2',  role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX' },
+        { name: 'SARADC_IN3', physPin: 11, side: 'left',  idx: 5,  gpio: null, alias: 'IIO_CH3',  role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX' },
+        { name: 'I2C0_SCL',   physPin: 13, side: 'left',  idx: 6,  gpio: null, alias: 'I2C0',     role: 'i2c_bus',    maxMv: 3300, caps: ['digital_in','digital_out','i2c'], note: '/dev/i2c-0 · 3.3V domain' },
+        { name: 'I2C0_SDA',   physPin: 15, side: 'left',  idx: 7,  gpio: null, alias: 'I2C0',     role: 'i2c_bus',    maxMv: 3300, caps: ['digital_in','digital_out','i2c'], note: '/dev/i2c-0 · 3.3V domain' },
+        { name: 'I2C1_SCL',   physPin: 17, side: 'left',  idx: 8,  gpio: null, alias: 'I2C1',     role: 'i2c_bus',    maxMv: 3300, caps: ['digital_in','digital_out','i2c'], note: '/dev/i2c-1 · 3.3V domain' },
+        { name: 'I2C1_SDA',   physPin: 19, side: 'left',  idx: 9,  gpio: null, alias: 'I2C1',     role: 'i2c_bus',    maxMv: 3300, caps: ['digital_in','digital_out','i2c'], note: '/dev/i2c-1 · 3.3V domain' },
+        { name: 'PWM0',       physPin: 21, side: 'left',  idx: 10, gpio: null, alias: 'PWMCHIP0', role: 'pwm_out',    maxMv: 3300, caps: ['digital_in','digital_out','pwm'], note: '/sys/class/pwm/pwmchip0 · 3.3V' },
+        { name: 'PWM1',       physPin: 23, side: 'left',  idx: 11, gpio: null, alias: 'PWMCHIP1', role: 'pwm_out',    maxMv: 3300, caps: ['digital_in','digital_out','pwm'], note: '/sys/class/pwm/pwmchip1 · 3.3V' },
+        { name: 'GND',        physPin: 25, side: 'left',  idx: 12, gpio: null, alias: 'GND',      role: 'ground',     maxMv: 0,    caps: [], rail: true, note: 'Common ground reference' },
+        { name: '5V',         physPin: 2,  side: 'right', idx: 0,  gpio: null, alias: 'DC_5V',    role: 'power_5v',   maxMv: 5000, caps: [], rail: true, note: '5V power rail (use 12V DC barrel for LiDAR)' },
+        { name: 'GND_2',      physPin: 4,  side: 'right', idx: 1,  gpio: null, alias: 'GND',      role: 'ground',     maxMv: 0,    caps: [], rail: true, note: 'Ground reference' },
+        { name: 'UART1_RX',   physPin: 6,  side: 'right', idx: 2,  gpio: null, alias: 'TTYS1_RX', role: 'crsf_rx',    maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS1 · ELRS CRSF 420kbaud RX' },
+        { name: 'UART1_TX',   physPin: 8,  side: 'right', idx: 3,  gpio: null, alias: 'TTYS1_TX', role: 'crsf_tx',    maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS1 · 3.3V UART TX' },
+        { name: 'UART2_TX',   physPin: 10, side: 'right', idx: 4,  gpio: null, alias: 'TTYS2_TX', role: 'foc_tx',     maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS2 · STM32 FOC MAVLink2 TX' },
+        { name: 'UART2_RX',   physPin: 12, side: 'right', idx: 5,  gpio: null, alias: 'TTYS2_RX', role: 'foc_rx',     maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS2 · STM32 FOC MAVLink2 RX' },
+        { name: 'UART3_RX',   physPin: 14, side: 'right', idx: 6,  gpio: null, alias: 'TTYS3_RX', role: 'mcu_rx',     maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS3 · XIAO-C5 / LiDAR UART RX' },
+        { name: 'UART3_TX',   physPin: 16, side: 'right', idx: 7,  gpio: null, alias: 'TTYS3_TX', role: 'mcu_tx',     maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS3 · 3.3V UART TX' },
+        { name: 'SPI0_MOSI',  physPin: 18, side: 'right', idx: 8,  gpio: null, alias: 'SPI0',     role: 'spi',        maxMv: 3300, caps: ['digital_in','digital_out','spi'], note: 'SPI0 MOSI · 3.3V' },
+        { name: 'SPI0_MISO',  physPin: 20, side: 'right', idx: 9,  gpio: null, alias: 'SPI0',     role: 'spi',        maxMv: 3300, caps: ['digital_in','digital_out','spi'], note: 'SPI0 MISO · 3.3V' },
+        { name: 'SPI0_CLK',   physPin: 22, side: 'right', idx: 10, gpio: null, alias: 'SPI0',     role: 'spi',        maxMv: 3300, caps: ['digital_in','digital_out','spi'], note: 'SPI0 CLK · 3.3V' },
+        { name: 'RMIO_0',     physPin: 24, side: 'right', idx: 11, gpio: 0,    alias: 'GPIO0_A0', role: 'rmio',       maxMv: 3300, caps: ['digital_in','digital_out','pwm','uart','i2c','spi'], note: 'Matrix IO 3.3V (5×32 gpiochip0..4)' },
+        { name: 'TTYFIQ0_TX', physPin: 26, side: 'right', idx: 12, gpio: null, alias: 'DEBUG_TX', role: 'reserved',   maxMv: 3300, caps: [], reserved: true, note: 'Kernel FIQ console · RESERVED BUS' }
       ]
     }
   };
 
-  // Compact specs for the additional 13 classic built-in boards (all 15 synchronized with simbot-core::pin_check)
+  // Helper for full physical dual-row headers (e.g. 40-pin 2x20 odd/even or 40-pin DIP left/right)
+  function mkHeaderBoard(slug, title, core, logicMv, color, badge, pinRows, oddEven) {
+    const half = Math.ceil(pinRows.length / 2);
+    return {
+      slug, title, core, logicMv, pcbColor: color, badge, hasOled: false,
+      metaEn: `${core} · ${logicMv / 1000}V nominal · Full ${pinRows.length}-pin physical header · simbot-core parity`,
+      metaZh: `${core} · 标称 ${logicMv / 1000}V · 完整 ${pinRows.length} 针物理排针 · 与 Rust pin-check 同源`,
+      pins: pinRows.map((r, i) => {
+        const physPin = r[8] || (i + 1);
+        const side = oddEven ? (physPin % 2 === 1 ? 'left' : 'right') : (i < half ? 'left' : 'right');
+        const idx = oddEven ? Math.floor((physPin - 1) / 2) : (i < half ? i : (pinRows.length - 1 - i));
+        const isRail = r[4] === 'power_5v' || r[4] === 'power_3v3' || r[4] === 'power_1v8' || r[4] === 'ground' || r[4] === 'power_rail';
+        return {
+          name: r[0], alias: r[1], maxMv: r[2], caps: r[3],
+          role: r[4], note: r[5], strapping: Boolean(r[6]), reserved: Boolean(r[7]),
+          rail: isRail, physPin, gpio: null, side, idx
+        };
+      })
+    };
+  }
   function mkClassic(slug, title, core, logicMv, color, badge, pinRows) {
     return {
       slug, title, core, logicMv, pcbColor: color, badge, hasOled: false,
       metaEn: `${core} · ${logicMv / 1000}V nominal · ${pinRows.length} guarded pins · simbot-core parity`,
       metaZh: `${core} · 标称 ${logicMv / 1000}V · ${pinRows.length} 组电气护栏 · 与 Rust pin-check 同源`,
-      pins: pinRows.map((r, i) => ({
-        name: r[0], alias: r[1], maxMv: r[2], caps: r[3],
-        role: r[4], note: r[5], strapping: Boolean(r[6]), reserved: Boolean(r[7]),
-        gpio: null, side: i < Math.ceil(pinRows.length / 2) ? 'left' : 'right',
-        idx: i < Math.ceil(pinRows.length / 2) ? i : (i - Math.ceil(pinRows.length / 2))
-      }))
+      pins: pinRows.map((r, i) => {
+        const isRail = r[4] === 'power_5v' || r[4] === 'power_3v3' || r[4] === 'power_1v8' || r[4] === 'ground' || r[4] === 'power_rail';
+        return {
+          name: r[0], alias: r[1], maxMv: r[2], caps: r[3],
+          role: r[4], note: r[5], strapping: Boolean(r[6]), reserved: Boolean(r[7]),
+          rail: isRail, physPin: i + 1, gpio: null,
+          side: i < Math.ceil(pinRows.length / 2) ? 'left' : 'right',
+          idx: i < Math.ceil(pinRows.length / 2) ? i : (i - Math.ceil(pinRows.length / 2))
+        };
+      })
     };
   }
   [
@@ -602,20 +756,48 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       ['PB15','TIM1_CH3N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch3n','TIM1 Low-side W'],
       ['PA13','SWDIO',5000,[],'reserved','SWD debug reserved',false,true]
     ]),
-    mkClassic('stm32f103c8', 'STM32F103C8T6 · Blue Pill / Hoverboard', 'ARM Cortex-M3 72MHz', 3300, '#1e3a8a', '3.3V ADC · 5V-FT TIM1 + BKIN', [
-      ['PA0','ADC_IN0',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V non-FT ADC'],
+    mkHeaderBoard('stm32f103c8', 'STM32F103C8T6 · Blue Pill 40-Pin DIP', 'ARM Cortex-M3 72MHz', 3300, '#1e3a8a', '40-PIN · 3.3V ADC · 5V-FT TIM1+BKIN', [
+      ['VBAT','RTC_BAT',3300,[],'power_3v3','Backup battery 1.8-3.6V'],
+      ['PC13','LED',3300,['digital_in','digital_out'],'led','3.3V onboard LED (active LOW)'],
+      ['PC14','OSC32_IN',3300,['digital_in','digital_out'],'gpio','32.768kHz LSE crystal'],
+      ['PC15','OSC32_OUT',3300,['digital_in','digital_out'],'gpio','32.768kHz LSE crystal'],
+      ['PA0','ADC_IN0',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V non-FT ADC / WKUP'],
+      ['PA1','ADC_IN1',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V non-FT ADC'],
       ['PA2','USART2_TX',3300,['digital_in','digital_out','adc','pwm','uart'],'uart_tx','MAVLink2 TX 3.3V'],
       ['PA3','USART2_RX',3300,['digital_in','digital_out','adc','pwm','uart'],'uart_rx','MAVLink2 RX 3.3V'],
-      ['PA8','TIM1_CH1',5000,['digital_in','digital_out','pwm','bridge_high'],'tim1_ch1','TIM1 High-side'],
-      ['PB6','I2C1_SCL',5000,['digital_in','digital_out','i2c','pwm'],'i2c_scl','MPU6050 SCL'],
-      ['PB7','I2C1_SDA',5000,['digital_in','digital_out','i2c','pwm'],'i2c_sda','MPU6050 SDA'],
-      ['PB12','TIM1_BKIN',5000,['digital_in','digital_out','bkin','spi'],'bkin','Hardware MOE=0 BKIN'],
-      ['PB13','TIM1_CH1N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch1n','TIM1 Low-side'],
-      ['PB14','TIM1_CH2N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch2n','TIM1 Low-side'],
-      ['PB15','TIM1_CH3N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch3n','TIM1 Low-side'],
-      ['PC13','LED',3300,['digital_in','digital_out'],'led','3.3V onboard LED'],
-      ['PA13','SWDIO',5000,[],'reserved','SWD debug reserved',false,true]
-    ]),
+      ['PA4','SPI1_NSS',3300,['digital_in','digital_out','adc','spi'],'spi','3.3V SPI1 NSS'],
+      ['PA5','SPI1_SCK',3300,['digital_in','digital_out','adc','spi'],'spi','3.3V SPI1 SCK'],
+      ['PA6','SPI1_MISO',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','3.3V SPI1 MISO'],
+      ['PA7','SPI1_MOSI',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','3.3V SPI1 MOSI'],
+      ['PB0','ADC_IN8',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V TIM3_CH3 / ADC8'],
+      ['PB1','ADC_IN9',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V TIM3_CH4 / ADC9'],
+      ['PB10','I2C2_SCL',5000,['digital_in','digital_out','i2c','uart'],'i2c_scl','5V-FT I2C2 SCL / USART3 TX'],
+      ['PB11','I2C2_SDA',5000,['digital_in','digital_out','i2c','uart'],'i2c_sda','5V-FT I2C2 SDA / USART3 RX'],
+      ['NRST','RESET',3300,[],'reserved','Hardware reset (active LOW)',false,true],
+      ['3V3_L','VDD',3300,[],'power_3v3','3.3V regulated rail'],
+      ['GND_L1','GND',0,[],'ground','Ground'],
+      ['GND_L2','GND',0,[],'ground','Ground'],
+      ['5V','VBUS',5000,[],'power_5v','USB 5V supply rail'],
+      ['GND_R','GND',0,[],'ground','Ground'],
+      ['3V3_R','VDD',3300,[],'power_3v3','3.3V regulated rail'],
+      ['PB9','CAN_TX',5000,['digital_in','digital_out','i2c','pwm'],'i2c_sda','5V-FT TIM4_CH4 / I2C1_SDA remap'],
+      ['PB8','CAN_RX',5000,['digital_in','digital_out','i2c','pwm'],'i2c_scl','5V-FT TIM4_CH3 / I2C1_SCL remap'],
+      ['PB7','I2C1_SDA',5000,['digital_in','digital_out','i2c','pwm'],'i2c_sda','5V-FT MPU6050 SDA'],
+      ['PB6','I2C1_SCL',5000,['digital_in','digital_out','i2c','pwm'],'i2c_scl','5V-FT MPU6050 SCL'],
+      ['PB5','GPIO',3300,['digital_in','digital_out','spi'],'gpio','3.3V GPIO'],
+      ['PB4','NJTRST',5000,['digital_in','digital_out','spi'],'gpio','5V-FT JTAG/SPI'],
+      ['PB3','JTDO',5000,['digital_in','digital_out','spi'],'gpio','5V-FT SWO/SPI'],
+      ['PA15','JTDI',5000,['digital_in','digital_out','spi'],'gpio','5V-FT SPI1 NSS'],
+      ['PA12','USB_DP',5000,[],'reserved','USB D+ reserved',false,true],
+      ['PA11','USB_DM',5000,[],'reserved','USB D- reserved',false,true],
+      ['PA10','TIM1_CH3',5000,['digital_in','digital_out','pwm','bridge_high','uart'],'tim1_ch3','5V-FT TIM1 W High / USART1 RX'],
+      ['PA9','TIM1_CH2',5000,['digital_in','digital_out','pwm','bridge_high','uart'],'tim1_ch2','5V-FT TIM1 V High / USART1 TX'],
+      ['PA8','TIM1_CH1',5000,['digital_in','digital_out','pwm','bridge_high'],'tim1_ch1','5V-FT TIM1 U High'],
+      ['PB15','TIM1_CH3N',5000,['digital_in','digital_out','pwm','bridge_low','spi'],'tim1_ch3n','5V-FT TIM1 W Low'],
+      ['PB14','TIM1_CH2N',5000,['digital_in','digital_out','pwm','bridge_low','spi'],'tim1_ch2n','5V-FT TIM1 V Low'],
+      ['PB13','TIM1_CH1N',5000,['digital_in','digital_out','pwm','bridge_low','spi'],'tim1_ch1n','5V-FT TIM1 U Low'],
+      ['PB12','TIM1_BKIN',5000,['digital_in','digital_out','bkin','spi'],'bkin','5V-FT Mandatory hardware MOE=0 BKIN']
+    ], false),
     mkClassic('stm32g431cb', 'STM32G431CB · B-G431B-ESC1 FOC', 'ARM Cortex-M4 170MHz CORDIC', 3300, '#0f2942', '3.3V ADC · 5V-FT TIM1 + BKIN', [
       ['PA0','ADC12_IN1',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V phase current ADC'],
       ['PA1','ADC12_IN2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V phase current ADC'],
@@ -630,43 +812,105 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       ['PB7','I2C1_SDA',5000,['digital_in','digital_out','i2c','uart'],'i2c_sda','I2C1 SDA'],
       ['PA13','SWDIO',5000,[],'reserved','SWD reserved',false,true]
     ]),
-    mkClassic('rp2040-pico', 'Raspberry Pi Pico · RP2040 8ns PIO', 'Dual Cortex-M0+ 133MHz · PIO', 3300, '#14532d', '3.3V-ONLY · 8ns PIO PROBE', [
-      ['GP0','UART0_TX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_tx','3.3V UART0 TX'],
-      ['GP1','UART0_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_rx','3.3V UART0 RX'],
-      ['GP2','PIO_UH',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','8ns PIO Probe UH'],
-      ['GP3','PIO_UL',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','8ns PIO Probe UL'],
-      ['GP4','PIO_VH',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','8ns PIO Probe VH'],
-      ['GP5','PIO_VL',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','8ns PIO Probe VL'],
-      ['GP8','PIO_BKIN',3300,['digital_in','digital_out','pwm','uart','i2c','spi','bkin'],'bkin','PIO Hardware BKIN'],
-      ['GP16','SPI0_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','SPI0 MISO'],
-      ['GP18','SPI0_SCK',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','SPI0 SCK'],
-      ['GP26','ADC0',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','ADC0 · 3.3V max'],
-      ['GP27','ADC1',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','ADC1 · 3.3V max'],
-      ['GP28','ADC2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','ADC2 · 3.3V max']
-    ]),
-    mkClassic('rp2350-pico2', 'Raspberry Pi Pico 2 · RP2350', 'Dual M33 / Hazard3 RISC-V', 3300, '#166534', '3.3V IO · PIO · NO 5V UNPOWERED', [
-      ['GP0','UART0_TX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_tx','3.3V UART0 TX'],
-      ['GP2','PIO_UH',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','PIO Probe UH'],
-      ['GP3','PIO_UL',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','PIO Probe UL'],
-      ['GP4','PIO_VH',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','PIO Probe VH'],
-      ['GP5','PIO_VL',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','PIO Probe VL'],
-      ['GP8','PIO_BKIN',3300,['digital_in','digital_out','pwm','uart','i2c','spi','bkin'],'bkin','Hardware BKIN'],
-      ['GP26','ADC0',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','ADC0 · 3.3V max'],
-      ['GP27','ADC1',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','ADC1 · 3.3V max'],
-      ['GP28','ADC2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','ADC2 · 3.3V max'],
-      ['GP18','SPI0_SCK',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','SPI0 SCK']
-    ]),
-    mkClassic('xiao-esp32s3', 'Seeed XIAO ESP32-S3', 'Dual Xtensa LX7 240MHz', 3300, '#18181b', '3.3V-ONLY · D2/G0/45/46 STRAP', [
+    mkHeaderBoard('rp2040-pico', 'Raspberry Pi Pico · Full 40-Pin DIP (RP2040)', 'Dual Cortex-M0+ 133MHz · PIO', 3300, '#14532d', '40-PIN · 3.3V-ONLY · 8ns PIO PROBE', [
+      ['GP0','UART0_TX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_tx','Pin 1 · UART0 TX / I2C0 SDA / SPI0 RX'],
+      ['GP1','UART0_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_rx','Pin 2 · UART0 RX / I2C0 SCL / SPI0 CSn'],
+      ['GND_3','GND',0,[],'ground','Pin 3 · Ground'],
+      ['GP2','PIO_UH',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','Pin 4 · 8ns PIO Probe UH / SPI0 SCK'],
+      ['GP3','PIO_UL',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','Pin 5 · 8ns PIO Probe UL / SPI0 TX'],
+      ['GP4','PIO_VH',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','Pin 6 · 8ns PIO Probe VH / I2C0 SDA'],
+      ['GP5','PIO_VL',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','Pin 7 · 8ns PIO Probe VL / I2C0 SCL'],
+      ['GND_8','GND',0,[],'ground','Pin 8 · Ground'],
+      ['GP6','I2C1_SDA',3300,['digital_in','digital_out','pwm','i2c','spi'],'i2c_sda','Pin 9 · I2C1 SDA / PWM3A'],
+      ['GP7','I2C1_SCL',3300,['digital_in','digital_out','pwm','i2c','spi'],'i2c_scl','Pin 10 · I2C1 SCL / PWM3B'],
+      ['GP8','PIO_BKIN',3300,['digital_in','digital_out','pwm','uart','i2c','spi','bkin'],'bkin','Pin 11 · PIO Hardware BKIN / UART1 TX'],
+      ['GP9','UART1_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_rx','Pin 12 · UART1 RX / PWM4B'],
+      ['GND_13','GND',0,[],'ground','Pin 13 · Ground'],
+      ['GP10','SPI1_SCK',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','Pin 14 · SPI1 SCK / PWM5A'],
+      ['GP11','SPI1_TX',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','Pin 15 · SPI1 MOSI / PWM5B'],
+      ['GP12','SPI1_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','Pin 16 · SPI1 MISO / PWM6A'],
+      ['GP13','SPI1_CSn',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','Pin 17 · SPI1 CS / PWM6B'],
+      ['GND_18','GND',0,[],'ground','Pin 18 · Ground'],
+      ['GP14','I2C1_SDA',3300,['digital_in','digital_out','pwm','i2c','spi'],'i2c_sda','Pin 19 · I2C1 SDA / PWM7A'],
+      ['GP15','I2C1_SCL',3300,['digital_in','digital_out','pwm','i2c','spi'],'i2c_scl','Pin 20 · I2C1 SCL / PWM7B'],
+      ['GP16','SPI0_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','Pin 21 · SPI0 MISO / UART0 TX'],
+      ['GP17','SPI0_CSn',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','Pin 22 · SPI0 CS / UART0 RX'],
+      ['GND_23','GND',0,[],'ground','Pin 23 · Ground'],
+      ['GP18','SPI0_SCK',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','Pin 24 · SPI0 SCK / I2C1 SDA'],
+      ['GP19','SPI0_TX',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','Pin 25 · SPI0 MOSI / I2C1 SCL'],
+      ['GP20','I2C0_SDA',3300,['digital_in','digital_out','pwm','i2c'],'i2c_sda','Pin 26 · I2C0 SDA / PWM2A'],
+      ['GP21','I2C0_SCL',3300,['digital_in','digital_out','pwm','i2c'],'i2c_scl','Pin 27 · I2C0 SCL / PWM2B'],
+      ['GND_28','GND',0,[],'ground','Pin 28 · Ground'],
+      ['GP22','PIO_AUX',3300,['digital_in','digital_out','pwm'],'gpio','Pin 29 · General GPIO / PWM3A'],
+      ['RUN','RESET',3300,[],'reserved','Pin 30 · Hardware RESET (active LOW)',false,true],
+      ['GP26','ADC0',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','Pin 31 · ADC0 · 3.3V max'],
+      ['GP27','ADC1',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','Pin 32 · ADC1 · 3.3V max'],
+      ['AGND','ADC_GND',0,[],'ground','Pin 33 · Analog ADC Ground'],
+      ['GP28','ADC2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','Pin 34 · ADC2 · 3.3V max'],
+      ['ADC_VREF','VREF',3300,[],'power_3v3','Pin 35 · ADC Reference 3.3V'],
+      ['3V3_OUT','3V3',3300,[],'power_3v3','Pin 36 · 3.3V output (300 mA max)'],
+      ['3V3_EN','EN',3300,[],'reserved','Pin 37 · Buck-boost 3V3 enable',false,true],
+      ['GND_38','GND',0,[],'ground','Pin 38 · Ground'],
+      ['VSYS','1.8-5.5V',5000,[],'power_5v','Pin 39 · System power input 1.8-5.5V'],
+      ['VBUS','5V_USB',5000,[],'power_5v','Pin 40 · USB 5V VBUS rail']
+    ], false),
+    mkHeaderBoard('rp2350-pico2', 'Raspberry Pi Pico 2 · Full 40-Pin DIP (RP2350)', 'Dual M33 / Hazard3 RISC-V', 3300, '#166534', '40-PIN · 3.3V IO · NO 5V UNPOWERED', [
+      ['GP0','UART0_TX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_tx','Pin 1 · UART0 TX / I2C0 SDA'],
+      ['GP1','UART0_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_rx','Pin 2 · UART0 RX / I2C0 SCL'],
+      ['GND_3','GND',0,[],'ground','Pin 3 · Ground'],
+      ['GP2','PIO_UH',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','Pin 4 · PIO Probe UH'],
+      ['GP3','PIO_UL',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','Pin 5 · PIO Probe UL'],
+      ['GP4','PIO_VH',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','Pin 6 · PIO Probe VH'],
+      ['GP5','PIO_VL',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','Pin 7 · PIO Probe VL'],
+      ['GND_8','GND',0,[],'ground','Pin 8 · Ground'],
+      ['GP6','I2C1_SDA',3300,['digital_in','digital_out','pwm','i2c','spi'],'i2c_sda','Pin 9 · I2C1 SDA'],
+      ['GP7','I2C1_SCL',3300,['digital_in','digital_out','pwm','i2c','spi'],'i2c_scl','Pin 10 · I2C1 SCL'],
+      ['GP8','PIO_BKIN',3300,['digital_in','digital_out','pwm','uart','i2c','spi','bkin'],'bkin','Pin 11 · Hardware BKIN'],
+      ['GP9','UART1_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_rx','Pin 12 · UART1 RX'],
+      ['GND_13','GND',0,[],'ground','Pin 13 · Ground'],
+      ['GP10','SPI1_SCK',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','Pin 14 · SPI1 SCK'],
+      ['GP11','SPI1_TX',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','Pin 15 · SPI1 MOSI'],
+      ['GP12','SPI1_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','Pin 16 · SPI1 MISO'],
+      ['GP13','SPI1_CSn',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','Pin 17 · SPI1 CS'],
+      ['GND_18','GND',0,[],'ground','Pin 18 · Ground'],
+      ['GP14','I2C1_SDA',3300,['digital_in','digital_out','pwm','i2c','spi'],'i2c_sda','Pin 19 · I2C1 SDA'],
+      ['GP15','I2C1_SCL',3300,['digital_in','digital_out','pwm','i2c','spi'],'i2c_scl','Pin 20 · I2C1 SCL'],
+      ['GP16','SPI0_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','Pin 21 · SPI0 MISO'],
+      ['GP17','SPI0_CSn',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','Pin 22 · SPI0 CS'],
+      ['GND_23','GND',0,[],'ground','Pin 23 · Ground'],
+      ['GP18','SPI0_SCK',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','Pin 24 · SPI0 SCK'],
+      ['GP19','SPI0_TX',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','Pin 25 · SPI0 MOSI'],
+      ['GP20','I2C0_SDA',3300,['digital_in','digital_out','pwm','i2c'],'i2c_sda','Pin 26 · I2C0 SDA'],
+      ['GP21','I2C0_SCL',3300,['digital_in','digital_out','pwm','i2c'],'i2c_scl','Pin 27 · I2C0 SCL'],
+      ['GND_28','GND',0,[],'ground','Pin 28 · Ground'],
+      ['GP22','PIO_AUX',3300,['digital_in','digital_out','pwm'],'gpio','Pin 29 · General GPIO'],
+      ['RUN','RESET',3300,[],'reserved','Pin 30 · Reset',false,true],
+      ['GP26','ADC0',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','Pin 31 · ADC0 3.3V max'],
+      ['GP27','ADC1',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','Pin 32 · ADC1 3.3V max'],
+      ['AGND','ADC_GND',0,[],'ground','Pin 33 · Analog Ground'],
+      ['GP28','ADC2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','Pin 34 · ADC2 3.3V max'],
+      ['ADC_VREF','VREF',3300,[],'power_3v3','Pin 35 · ADC VREF'],
+      ['3V3_OUT','3V3',3300,[],'power_3v3','Pin 36 · 3.3V output'],
+      ['3V3_EN','EN',3300,[],'reserved','Pin 37 · 3V3 Enable',false,true],
+      ['GND_38','GND',0,[],'ground','Pin 38 · Ground'],
+      ['VSYS','1.8-5.5V',5000,[],'power_5v','Pin 39 · System power'],
+      ['VBUS','5V_USB',5000,[],'power_5v','Pin 40 · USB 5V']
+    ], false),
+    mkClassic('xiao-esp32s3', 'Seeed XIAO ESP32-S3 · 14-Pin Twin', 'Dual Xtensa LX7 240MHz', 3300, '#18181b', '14-PIN · 3.3V-ONLY · D2 STRAP', [
       ['D0','GPIO1',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V ADC/PWM'],
       ['D1','GPIO2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V ADC/PWM'],
       ['D2','GPIO3',3300,['digital_in','digital_out','adc','pwm'],'strapping','Strapping pin · avoid boot pull',true],
+      ['D3','GPIO4',3300,['digital_in','digital_out','adc','pwm'],'gpio','3.3V ADC/PWM'],
       ['D4','GPIO5',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c_sda','I2C SDA'],
       ['D5','GPIO6',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c_scl','I2C SCL'],
       ['D6','GPIO43',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','UART TX'],
-      ['D7','GPIO44',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','UART RX'],
-      ['D8','GPIO7',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','SPI SCK'],
+      ['5V','VBUS',5000,[],'power_5v','USB 5V rail'],
+      ['GND','GND',0,[],'ground','Ground'],
+      ['3V3','3V3',3300,[],'power_3v3','3.3V regulated output'],
       ['D10','GPIO9',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','SPI MOSI'],
-      ['USB_DP','GPIO20',3300,[],'reserved','Native USB D+ reserved',false,true]
+      ['D9','GPIO8',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','SPI MISO'],
+      ['D8','GPIO7',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','SPI SCK'],
+      ['D7','GPIO44',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','UART RX']
     ]),
     mkClassic('esp32-s3-devkitc', 'Espressif ESP32-S3-DevKitC-1', 'Dual LX7 · Wi-Fi + BLE 5', 3300, '#1c1917', '3.3V-ONLY · USB G19/20 RESERVED', [
       ['GPIO1','ADC1_CH0',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','3.3V ADC1'],
@@ -680,34 +924,68 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       ['GPIO19','USB_DN',3300,[],'reserved','Native USB D- reserved',false,true],
       ['GPIO20','USB_DP',3300,[],'reserved','Native USB D+ reserved',false,true]
     ]),
-    mkClassic('esp32-devkit-v1', 'ESP32-WROOM-32 DevKit v1', 'Dual Xtensa LX6 240MHz', 3300, '#27272a', '3.3V · G6-11 FLASH · G34-39 IN-ONLY', [
-      ['GPIO16','RX2',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','UART2 RX'],
-      ['GPIO17','TX2',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','UART2 TX'],
-      ['GPIO21','I2C_SDA',3300,['digital_in','digital_out','pwm','i2c'],'i2c_sda','Default I2C SDA'],
-      ['GPIO22','I2C_SCL',3300,['digital_in','digital_out','pwm','i2c'],'i2c_scl','Default I2C SCL'],
-      ['GPIO25','DAC1',3300,['digital_in','digital_out','pwm'],'gpio','GPIO25 / DAC1 output'],
-      ['GPIO32','ADC1_CH4',3300,['digital_in','digital_out','adc','pwm'],'adc_in','ADC1_CH4 3.3V'],
-      ['GPIO34','ADC1_CH6_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
-      ['GPIO35','ADC1_CH7_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
-      ['GPIO36','VP_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
-      ['GPIO39','VN_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
-      ['GPIO12','MTDI_STRAP',3300,['digital_in','digital_out'],'strapping','Flash voltage strapping pin',true],
-      ['GPIO0','BOOT',3300,['digital_in','digital_out'],'strapping','BOOT strapping pin',true],
-      ['GPIO6','FLASH_CLK',3300,[],'reserved','Internal SPI Flash reserved',false,true]
-    ]),
-    mkClassic('arduino-uno-r3', 'Arduino Uno R3 · 5.0V Classic', 'ATmega328P 16MHz · 5V Logic', 5000, '#0c4a6e', '5.0V LOGIC · SHIFT FOR 3.3V SENSORS', [
+    mkHeaderBoard('esp32-devkit-v1', 'ESP32-WROOM-32 DevKit v1 · Full 30-Pin', 'Dual Xtensa LX6 240MHz', 3300, '#27272a', '30-PIN · G34-39 IN-ONLY · G12 STRAP', [
+      ['EN','CHIP_PU',3300,[],'reserved','Pin 1 · Reset / Enable',false,true],
+      ['GPIO36','VP_IN',3300,['digital_in','adc'],'adc_in','Pin 2 · INPUT-ONLY ADC1_CH0'],
+      ['GPIO39','VN_IN',3300,['digital_in','adc'],'adc_in','Pin 3 · INPUT-ONLY ADC1_CH3'],
+      ['GPIO34','ADC1_CH6',3300,['digital_in','adc'],'adc_in','Pin 4 · INPUT-ONLY (no output/PWM)'],
+      ['GPIO35','ADC1_CH7',3300,['digital_in','adc'],'adc_in','Pin 5 · INPUT-ONLY (no output/PWM)'],
+      ['GPIO32','ADC1_CH4',3300,['digital_in','digital_out','adc','pwm'],'adc_in','Pin 6 · ADC1_CH4 / Touch9'],
+      ['GPIO33','ADC1_CH5',3300,['digital_in','digital_out','adc','pwm'],'adc_in','Pin 7 · ADC1_CH5 / Touch8'],
+      ['GPIO25','DAC1',3300,['digital_in','digital_out','pwm'],'gpio','Pin 8 · DAC1 / GPIO25'],
+      ['GPIO26','DAC2',3300,['digital_in','digital_out','pwm'],'gpio','Pin 9 · DAC2 / GPIO26'],
+      ['GPIO27','TOUCH7',3300,['digital_in','digital_out','pwm'],'gpio','Pin 10 · GPIO27'],
+      ['GPIO14','HSPI_CLK',3300,['digital_in','digital_out','pwm','spi'],'spi','Pin 11 · HSPI CLK'],
+      ['GPIO12','MTDI_STRAP',3300,['digital_in','digital_out','spi'],'strapping','Pin 12 · Flash voltage strapping (avoid HIGH at boot)',true],
+      ['GPIO13','HSPI_MOSI',3300,['digital_in','digital_out','pwm','spi'],'spi','Pin 13 · HSPI MOSI'],
+      ['GND_L','GND',0,[],'ground','Pin 14 · Ground'],
+      ['VIN','5V_IN',5000,[],'power_5v','Pin 15 · 5V input'],
+      ['3V3','3V3_OUT',3300,[],'power_3v3','Pin 16 · 3.3V regulated'],
+      ['GND_R','GND',0,[],'ground','Pin 17 · Ground'],
+      ['GPIO15','MTDO_STRAP',3300,['digital_in','digital_out','pwm','spi'],'strapping','Pin 18 · Strapping pin / HSPI CS',true],
+      ['GPIO2','LED_STRAP',3300,['digital_in','digital_out','pwm'],'strapping','Pin 19 · Onboard LED / Boot strap',true],
+      ['GPIO4','TOUCH0',3300,['digital_in','digital_out','pwm'],'gpio','Pin 20 · GPIO4'],
+      ['GPIO16','RX2',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','Pin 21 · UART2 RX'],
+      ['GPIO17','TX2',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','Pin 22 · UART2 TX'],
+      ['GPIO5','VSPI_CS',3300,['digital_in','digital_out','pwm','spi'],'strapping','Pin 23 · VSPI CS / Boot strap',true],
+      ['GPIO18','VSPI_CLK',3300,['digital_in','digital_out','pwm','spi'],'spi','Pin 24 · VSPI CLK'],
+      ['GPIO19','VSPI_MISO',3300,['digital_in','digital_out','pwm','spi'],'spi','Pin 25 · VSPI MISO'],
+      ['GPIO21','I2C_SDA',3300,['digital_in','digital_out','pwm','i2c'],'i2c_sda','Pin 26 · Default I2C SDA'],
+      ['GPIO3','RX0',3300,[],'reserved','Pin 27 · USB UART0 RX reserved',false,true],
+      ['GPIO1','TX0',3300,[],'reserved','Pin 28 · USB UART0 TX reserved',false,true],
+      ['GPIO22','I2C_SCL',3300,['digital_in','digital_out','pwm','i2c'],'i2c_scl','Pin 29 · Default I2C SCL'],
+      ['GPIO23','VSPI_MOSI',3300,['digital_in','digital_out','pwm','spi'],'spi','Pin 30 · VSPI MOSI']
+    ], false),
+    mkHeaderBoard('arduino-uno-r3', 'Arduino Uno R3 · Full 28-Pin Headers', 'ATmega328P 16MHz · 5V Logic', 5000, '#0c4a6e', '28-PIN · 5.0V LOGIC · SHIFT FOR 3.3V', [
+      ['IOREF','5V_REF',5000,[],'power_5v','IO Logic Reference 5V'],
+      ['RESET','NRST',5000,[],'reserved','Active-LOW Reset',false,true],
+      ['3V3','3V3_OUT',3300,[],'power_3v3','3.3V rail (50 mA max)'],
+      ['5V','5V_OUT',5000,[],'power_5v','5.0V regulated rail'],
+      ['GND_1','GND',0,[],'ground','Ground'],
+      ['GND_2','GND',0,[],'ground','Ground'],
+      ['VIN','7-12V',5000,[],'power_5v','External 7-12V input'],
+      ['A0','PC0',5000,['digital_in','digital_out','adc'],'adc_in','5V 10-bit ADC0'],
+      ['A1','PC1',5000,['digital_in','digital_out','adc'],'adc_in','5V 10-bit ADC1'],
+      ['A2','PC2',5000,['digital_in','digital_out','adc'],'adc_in','5V 10-bit ADC2'],
+      ['A3','PC3',5000,['digital_in','digital_out','adc'],'adc_in','5V 10-bit ADC3'],
+      ['A4','I2C_SDA',5000,['digital_in','digital_out','adc','i2c'],'i2c_sda','5V I2C SDA'],
+      ['A5','I2C_SCL',5000,['digital_in','digital_out','adc','i2c'],'i2c_scl','5V I2C SCL'],
+      ['AREF','ADC_REF',5000,[],'power_5v','Analog reference'],
       ['D0','RX0',5000,[],'reserved','USB-UART RX reserved',false,true],
       ['D1','TX0',5000,[],'reserved','USB-UART TX reserved',false,true],
-      ['D2','INT0',5000,['digital_in','digital_out'],'gpio','5V digital IO'],
-      ['D3','PWM3',5000,['digital_in','digital_out','pwm'],'pwm','5V PWM'],
+      ['D2','INT0',5000,['digital_in','digital_out'],'gpio','5V External INT0'],
+      ['D3','PWM3',5000,['digital_in','digital_out','pwm'],'pwm','5V PWM / INT1'],
+      ['D4','PD4',5000,['digital_in','digital_out'],'gpio','5V Digital IO'],
       ['D5','PWM5',5000,['digital_in','digital_out','pwm'],'pwm','5V PWM'],
+      ['D6','PWM6',5000,['digital_in','digital_out','pwm'],'pwm','5V PWM'],
+      ['D7','PD7',5000,['digital_in','digital_out'],'gpio','5V Digital IO'],
+      ['D8','PB0',5000,['digital_in','digital_out'],'gpio','5V Digital IO'],
       ['D9','PWM9',5000,['digital_in','digital_out','pwm'],'pwm','5V PWM'],
-      ['D10','SPI_SS',5000,['digital_in','digital_out','pwm','spi'],'spi','SPI SS 5V'],
-      ['D11','SPI_MOSI',5000,['digital_in','digital_out','pwm','spi'],'spi','SPI MOSI 5V'],
-      ['A0','PC0',5000,['digital_in','digital_out','adc'],'adc_in','5V 10-bit ADC'],
-      ['A4','I2C_SDA',5000,['digital_in','digital_out','adc','i2c'],'i2c_sda','5V I2C SDA'],
-      ['A5','I2C_SCL',5000,['digital_in','digital_out','adc','i2c'],'i2c_scl','5V I2C SCL']
-    ]),
+      ['D10','SPI_SS',5000,['digital_in','digital_out','pwm','spi'],'spi','5V SPI SS / PWM'],
+      ['D11','SPI_MOSI',5000,['digital_in','digital_out','pwm','spi'],'spi','5V SPI MOSI / PWM'],
+      ['D12','SPI_MISO',5000,['digital_in','digital_out','spi'],'spi','5V SPI MISO'],
+      ['D13','SPI_SCK',5000,['digital_in','digital_out','spi'],'spi','5V SPI SCK / Onboard LED']
+    ], false),
     mkClassic('teensy-4.1', 'PJRC Teensy 4.1 · Robotics Flagship', 'ARM Cortex-M7 600MHz', 3300, '#14532d', 'STRICT 3.3V-ONLY · 5V KILLS MCU', [
       ['D0','RX1',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','3.3V UART1 RX'],
       ['D1','TX1',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','3.3V UART1 TX'],
@@ -720,30 +998,90 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       ['A5','SCL0',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c_scl','3.3V I2C0 SCL'],
       ['D22','CAN1_TX',3300,['digital_in','digital_out','adc','pwm'],'can','CAN1 TX 3.3V']
     ]),
-    mkClassic('rpi-4b', 'Raspberry Pi 4B / 5 · 40-Pin Header', 'Quad Cortex-A72/A76 Linux', 3300, '#166534', 'STRICT 3.3V-ONLY · NO NATIVE ADC', [
-      ['GPIO2','I2C1_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','3.3V I2C1 SDA (1.8k pullup)'],
-      ['GPIO3','I2C1_SCL',3300,['digital_in','digital_out','i2c'],'i2c_scl','3.3V I2C1 SCL'],
-      ['GPIO14','UART0_TX',3300,['digital_in','digital_out','uart'],'uart_tx','3.3V UART0 TX'],
-      ['GPIO15','UART0_RX',3300,['digital_in','digital_out','uart'],'uart_rx','3.3V UART0 RX'],
-      ['GPIO18','PWM0',3300,['digital_in','digital_out','pwm'],'pwm','Hardware PWM0 3.3V'],
-      ['GPIO13','PWM1',3300,['digital_in','digital_out','pwm'],'pwm','Hardware PWM1 3.3V'],
-      ['GPIO10','SPI0_MOSI',3300,['digital_in','digital_out','spi'],'spi','SPI0 MOSI'],
-      ['GPIO11','SPI0_SCLK',3300,['digital_in','digital_out','spi'],'spi','SPI0 SCLK'],
-      ['GPIO0','ID_SD',3300,[],'reserved','HAT ID_EEPROM reserved',false,true],
-      ['GPIO1','ID_SC',3300,[],'reserved','HAT ID_EEPROM reserved',false,true]
-    ]),
-    mkClassic('jetson-orin-nano', 'NVIDIA Jetson Orin Nano · J12 40-Pin', '6-Core ARM A78AE + Ampere GPU', 3300, '#14532d', '3.3V SHIFTED IO · NO NATIVE ADC', [
-      ['PIN3','I2C1_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','3.3V I2C1 SDA'],
-      ['PIN5','I2C1_SCL',3300,['digital_in','digital_out','i2c'],'i2c_scl','3.3V I2C1 SCL'],
-      ['PIN8','UART1_TX',3300,['digital_in','digital_out','uart'],'uart_tx','3.3V UART1 TX'],
-      ['PIN10','UART1_RX',3300,['digital_in','digital_out','uart'],'uart_rx','3.3V UART1 RX'],
-      ['PIN15','PWM0',3300,['digital_in','digital_out','pwm'],'pwm','3.3V PWM0'],
-      ['PIN19','SPI0_MOSI',3300,['digital_in','digital_out','spi'],'spi','3.3V SPI0 MOSI'],
-      ['PIN23','SPI0_SCK',3300,['digital_in','digital_out','spi'],'spi','3.3V SPI0 SCK'],
-      ['PIN27','I2C0_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','3.3V I2C0 SDA'],
-      ['PIN32','PWM1',3300,['digital_in','digital_out','pwm'],'pwm','3.3V PWM1'],
-      ['PIN33','PWM2',3300,['digital_in','digital_out','pwm'],'pwm','3.3V PWM2']
-    ]),
+    mkHeaderBoard('rpi-4b', 'Raspberry Pi 4B / 5 · Full 40-Pin Header (2×20)', 'Quad Cortex-A72/A76 Linux', 3300, '#166534', '40-PIN · STRICT 3.3V · NO NATIVE ADC', [
+      ['3V3_1','3.3V',3300,[],'power_3v3','Pin 1 · 3.3V power rail',false,false,1],
+      ['5V_2','5.0V',5000,[],'power_5v','Pin 2 · 5.0V power rail',false,false,2],
+      ['GPIO2','I2C1_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','Pin 3 · I2C1 SDA (1.8kΩ onboard pull-up)',false,false,3],
+      ['5V_4','5.0V',5000,[],'power_5v','Pin 4 · 5.0V power rail',false,false,4],
+      ['GPIO3','I2C1_SCL',3300,['digital_in','digital_out','i2c'],'i2c_scl','Pin 5 · I2C1 SCL (1.8kΩ onboard pull-up)',false,false,5],
+      ['GND_6','GND',0,[],'ground','Pin 6 · Ground',false,false,6],
+      ['GPIO4','GPCLK0',3300,['digital_in','digital_out'],'gpio','Pin 7 · 1-Wire / GPCLK0 3.3V',false,false,7],
+      ['GPIO14','UART0_TX',3300,['digital_in','digital_out','uart'],'uart_tx','Pin 8 · UART0 TXD 3.3V',false,false,8],
+      ['GND_9','GND',0,[],'ground','Pin 9 · Ground',false,false,9],
+      ['GPIO15','UART0_RX',3300,['digital_in','digital_out','uart'],'uart_rx','Pin 10 · UART0 RXD 3.3V',false,false,10],
+      ['GPIO17','GPIO17',3300,['digital_in','digital_out','spi'],'gpio','Pin 11 · General GPIO 3.3V',false,false,11],
+      ['GPIO18','PWM0',3300,['digital_in','digital_out','pwm'],'pwm','Pin 12 · Hardware PWM0 / PCM_CLK 3.3V',false,false,12],
+      ['GPIO27','GPIO27',3300,['digital_in','digital_out'],'gpio','Pin 13 · General GPIO 3.3V',false,false,13],
+      ['GND_14','GND',0,[],'ground','Pin 14 · Ground',false,false,14],
+      ['GPIO22','GPIO22',3300,['digital_in','digital_out'],'gpio','Pin 15 · General GPIO 3.3V',false,false,15],
+      ['GPIO23','GPIO23',3300,['digital_in','digital_out'],'gpio','Pin 16 · General GPIO 3.3V',false,false,16],
+      ['3V3_17','3.3V',3300,[],'power_3v3','Pin 17 · 3.3V power rail',false,false,17],
+      ['GPIO24','GPIO24',3300,['digital_in','digital_out'],'gpio','Pin 18 · General GPIO 3.3V',false,false,18],
+      ['GPIO10','SPI0_MOSI',3300,['digital_in','digital_out','spi'],'spi','Pin 19 · SPI0 MOSI 3.3V',false,false,19],
+      ['GND_20','GND',0,[],'ground','Pin 20 · Ground',false,false,20],
+      ['GPIO9','SPI0_MISO',3300,['digital_in','digital_out','spi'],'spi','Pin 21 · SPI0 MISO 3.3V',false,false,21],
+      ['GPIO25','GPIO25',3300,['digital_in','digital_out'],'gpio','Pin 22 · General GPIO 3.3V',false,false,22],
+      ['GPIO11','SPI0_SCLK',3300,['digital_in','digital_out','spi'],'spi','Pin 23 · SPI0 SCLK 3.3V',false,false,23],
+      ['GPIO8','SPI0_CE0',3300,['digital_in','digital_out','spi'],'spi','Pin 24 · SPI0 CE0 3.3V',false,false,24],
+      ['GND_25','GND',0,[],'ground','Pin 25 · Ground',false,false,25],
+      ['GPIO7','SPI0_CE1',3300,['digital_in','digital_out','spi'],'spi','Pin 26 · SPI0 CE1 3.3V',false,false,26],
+      ['GPIO0','ID_SD',3300,[],'reserved','Pin 27 · HAT ID_EEPROM SDA reserved',false,true,27],
+      ['GPIO1','ID_SC',3300,[],'reserved','Pin 28 · HAT ID_EEPROM SCL reserved',false,true,28],
+      ['GPIO5','GPIO5',3300,['digital_in','digital_out'],'gpio','Pin 29 · General GPIO 3.3V',false,false,29],
+      ['GND_30','GND',0,[],'ground','Pin 30 · Ground',false,false,30],
+      ['GPIO6','GPIO6',3300,['digital_in','digital_out'],'gpio','Pin 31 · General GPIO 3.3V',false,false,31],
+      ['GPIO12','PWM0_ALT',3300,['digital_in','digital_out','pwm'],'pwm','Pin 32 · Hardware PWM0 3.3V',false,false,32],
+      ['GPIO13','PWM1',3300,['digital_in','digital_out','pwm'],'pwm','Pin 33 · Hardware PWM1 3.3V',false,false,33],
+      ['GND_34','GND',0,[],'ground','Pin 34 · Ground',false,false,34],
+      ['GPIO19','PWM1_SPI1',3300,['digital_in','digital_out','pwm','spi'],'spi','Pin 35 · PCM_FS / SPI1 MISO 3.3V',false,false,35],
+      ['GPIO16','SPI1_CE2',3300,['digital_in','digital_out','spi'],'gpio','Pin 36 · General GPIO / SPI1 CE2',false,false,36],
+      ['GPIO26','GPIO26',3300,['digital_in','digital_out'],'gpio','Pin 37 · General GPIO 3.3V',false,false,37],
+      ['GPIO20','SPI1_MOSI',3300,['digital_in','digital_out','spi'],'spi','Pin 38 · PCM_DIN / SPI1 MOSI 3.3V',false,false,38],
+      ['GND_39','GND',0,[],'ground','Pin 39 · Ground',false,false,39],
+      ['GPIO21','SPI1_SCLK',3300,['digital_in','digital_out','spi'],'spi','Pin 40 · PCM_DOUT / SPI1 SCLK 3.3V',false,false,40]
+    ], true),
+    mkHeaderBoard('jetson-orin-nano', 'NVIDIA Jetson Orin Nano · Full J12 40-Pin (2×20)', '6-Core ARM A78AE + Ampere GPU', 3300, '#14532d', '40-PIN J12 · 3.3V SHIFTED · NO ADC', [
+      ['3V3_1','3.3V',3300,[],'power_3v3','Pin 1 · 3.3V rail',false,false,1],
+      ['5V_2','5.0V',5000,[],'power_5v','Pin 2 · 5.0V rail',false,false,2],
+      ['PIN3','I2C1_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','Pin 3 · I2C1 SDA 3.3V',false,false,3],
+      ['5V_4','5.0V',5000,[],'power_5v','Pin 4 · 5.0V rail',false,false,4],
+      ['PIN5','I2C1_SCL',3300,['digital_in','digital_out','i2c'],'i2c_scl','Pin 5 · I2C1 SCL 3.3V',false,false,5],
+      ['GND_6','GND',0,[],'ground','Pin 6 · Ground',false,false,6],
+      ['PIN7','AUD_MCLK',3300,['digital_in','digital_out'],'gpio','Pin 7 · GPIO09 / AUD_MCLK',false,false,7],
+      ['PIN8','UART1_TX',3300,['digital_in','digital_out','uart'],'uart_tx','Pin 8 · UART1 TXD 3.3V',false,false,8],
+      ['GND_9','GND',0,[],'ground','Pin 9 · Ground',false,false,9],
+      ['PIN10','UART1_RX',3300,['digital_in','digital_out','uart'],'uart_rx','Pin 10 · UART1 RXD 3.3V',false,false,10],
+      ['PIN11','UART1_RTS',3300,['digital_in','digital_out','uart'],'uart','Pin 11 · UART1 RTS / GPIO',false,false,11],
+      ['PIN12','I2S0_SCLK',3300,['digital_in','digital_out'],'gpio','Pin 12 · I2S0 SCLK / GPIO',false,false,12],
+      ['PIN13','SPI1_SCK',3300,['digital_in','digital_out','spi'],'spi','Pin 13 · SPI1 SCK / GPIO',false,false,13],
+      ['GND_14','GND',0,[],'ground','Pin 14 · Ground',false,false,14],
+      ['PIN15','PWM0',3300,['digital_in','digital_out','pwm'],'pwm','Pin 15 · Hardware PWM0 3.3V',false,false,15],
+      ['PIN16','SPI1_CS1',3300,['digital_in','digital_out','spi'],'spi','Pin 16 · SPI1 CS1 / GPIO',false,false,16],
+      ['3V3_17','3.3V',3300,[],'power_3v3','Pin 17 · 3.3V rail',false,false,17],
+      ['PIN18','SPI1_CS0',3300,['digital_in','digital_out','spi'],'spi','Pin 18 · SPI1 CS0 / GPIO',false,false,18],
+      ['PIN19','SPI0_MOSI',3300,['digital_in','digital_out','spi'],'spi','Pin 19 · SPI0 MOSI 3.3V',false,false,19],
+      ['GND_20','GND',0,[],'ground','Pin 20 · Ground',false,false,20],
+      ['PIN21','SPI0_MISO',3300,['digital_in','digital_out','spi'],'spi','Pin 21 · SPI0 MISO 3.3V',false,false,21],
+      ['PIN22','SPI1_MISO',3300,['digital_in','digital_out','spi'],'spi','Pin 22 · SPI1 MISO / GPIO',false,false,22],
+      ['PIN23','SPI0_SCK',3300,['digital_in','digital_out','spi'],'spi','Pin 23 · SPI0 SCK 3.3V',false,false,23],
+      ['PIN24','SPI0_CS0',3300,['digital_in','digital_out','spi'],'spi','Pin 24 · SPI0 CS0 3.3V',false,false,24],
+      ['GND_25','GND',0,[],'ground','Pin 25 · Ground',false,false,25],
+      ['PIN26','SPI0_CS1',3300,['digital_in','digital_out','spi'],'spi','Pin 26 · SPI0 CS1 3.3V',false,false,26],
+      ['PIN27','I2C0_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','Pin 27 · I2C0 SDA 3.3V',false,false,27],
+      ['PIN28','I2C0_SCL',3300,['digital_in','digital_out','i2c'],'i2c_scl','Pin 28 · I2C0 SCL 3.3V',false,false,28],
+      ['PIN29','GPIO01',3300,['digital_in','digital_out'],'gpio','Pin 29 · SOC_GPIO32 / GPIO01',false,false,29],
+      ['GND_30','GND',0,[],'ground','Pin 30 · Ground',false,false,30],
+      ['PIN31','GPIO11',3300,['digital_in','digital_out'],'gpio','Pin 31 · SOC_GPIO33 / GPIO11',false,false,31],
+      ['PIN32','PWM1',3300,['digital_in','digital_out','pwm'],'pwm','Pin 32 · Hardware PWM1 3.3V',false,false,32],
+      ['PIN33','PWM2',3300,['digital_in','digital_out','pwm'],'pwm','Pin 33 · Hardware PWM2 3.3V',false,false,33],
+      ['GND_34','GND',0,[],'ground','Pin 34 · Ground',false,false,34],
+      ['PIN35','I2S0_FS',3300,['digital_in','digital_out'],'gpio','Pin 35 · I2S0 FS / GPIO',false,false,35],
+      ['PIN36','UART1_CTS',3300,['digital_in','digital_out','uart'],'uart','Pin 36 · UART1 CTS / GPIO',false,false,36],
+      ['PIN37','SPI1_MOSI',3300,['digital_in','digital_out','spi'],'spi','Pin 37 · SPI1 MOSI / GPIO',false,false,37],
+      ['PIN38','I2S0_DIN',3300,['digital_in','digital_out'],'gpio','Pin 38 · I2S0 DIN / GPIO',false,false,38],
+      ['GND_39','GND',0,[],'ground','Pin 39 · Ground',false,false,39],
+      ['PIN40','I2S0_DOUT',3300,['digital_in','digital_out'],'gpio','Pin 40 · I2S0 DOUT / GPIO',false,false,40]
+    ], true),
     mkClassic('nrf54l15-dk', 'Nordic nRF54L15-DK · 1.8V Low-Power BLE', 'Nordic nRF54L15 Cortex-M33 · 1.8V Rail', 1800, '#0f3d5e', 'STRICT 1.8V VDDIO · SHIFT FOR 3.3V IO', [
       ['P1.04','UART20_TX',1800,['digital_in','digital_out','pwm','uart'],'uart_tx','1.8V UART20 TX (level-shift for 3.3V hosts)'],
       ['P1.05','UART20_RX',1800,['digital_in','digital_out','pwm','uart'],'uart_rx','1.8V UART20 RX (3.3V direct VETO)'],
@@ -1010,8 +1348,73 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     cursorActive: 'T1',
     manifestHashes: {},
     cloudExpectedFirmware: params.get('expect_fw') || null,
-    wasmExports: null
+    wasmExports: null,
+    pinFilter: 'all',
+    pinSearch: '',
+    lastRpcText: ''
   };
+
+  let toastTimer = null;
+  function showToast(msg, kind = 'ok') {
+    const bar = $('toastBar');
+    if (!bar) return;
+    bar.className = 'toast-bar show' + (kind === 'warn' ? ' warn' : (kind === 'err' ? ' err' : ''));
+    $('toastText').textContent = msg;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { bar.className = 'toast-bar'; }, 2800);
+  }
+
+  function copyText(text, label) {
+    const done = () => {
+      log(`copied: ${label || text.slice(0, 40)}`);
+      showToast(state.lang === 'zh' ? `已复制 ${label || ''}` : `Copied ${label || ''}`, 'ok');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          done();
+        } catch (_) {
+          showToast('Copy failed (check browser permissions)', 'warn');
+        }
+      });
+    } else {
+      done();
+    }
+  }
+
+  function renderRpcResult(verb, ok, payload, elapsedMs, summary) {
+    const wrap = $('rpcResultWrap');
+    if (!wrap) return;
+    wrap.classList.add('show');
+    const pill = $('rpcStatusPill');
+    pill.className = 'pill ' + (ok ? 'ok' : 'err');
+    pill.textContent = (ok ? '✓ OK' : '✗ ERROR') + (typeof elapsedMs === 'number' ? ` · ${elapsedMs} ms` : '');
+    $('rpcResultVerb').textContent = verb;
+    $('rpcResultSummary').textContent = summary || '';
+    const txt = typeof payload === 'string' ? payload : JSON.stringify(payload, null, 2);
+    state.lastRpcText = txt;
+    $('rpcResultPre').textContent = txt;
+  }
+
+  function pinMatchesFilter(p) {
+    const q = state.pinSearch.trim().toLowerCase();
+    if (q) {
+      const hay = `${p.name} ${p.alias || ''} ${p.role || ''} ${p.note || ''} pin${p.physPin || ''} #${p.physPin || ''} ${(p.caps || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    const f = state.pinFilter;
+    if (f === 'all') return true;
+    if (f === 'power') return Boolean(p.rail) || p.role === 'power_5v' || p.role === 'power_3v3' || p.role === 'power_1v8' || p.role === 'ground';
+    if (f === '1v8') return p.maxMv === 1800;
+    if (f === 'warn') return Boolean(p.strapping || p.reserved || p.maxMv === 1800);
+    return Array.isArray(p.caps) && p.caps.includes(f);
+  }
 
   const $ = (id) => document.getElementById(id);
   const curBoard = () => BOARDS[state.boardSlug] || BOARDS['xiao-esp32c5'];
@@ -1298,7 +1701,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     }
   }
 
-  // --- Precision PCB-Grade Multi-Board SVG + Animated Wiring Overlay ---
+  // --- Precision PCB-Grade Multi-Board SVG (14-Pin up to Full 40-Pin 2×20) + Wiring Overlay ---
   function renderBoardSvg() {
     const svg = $('twinSvg');
     const b = curBoard();
@@ -1307,10 +1710,29 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     const wiredMap = new Map();
     rep.rows.forEach((r) => { if (r.pinSpec) wiredMap.set(r.pinSpec.name, r); });
 
-    const pinPos = {};
     const isRk = b.slug === 'hd-rk3506-evb';
     const isC5 = b.slug === 'xiao-esp32c5';
-    const pcbX = 108, pcbY = 26, pcbW = 206, pcbH = 282;
+    const maxIdx = b.pins.reduce((m, p) => Math.max(m, p.idx || 0), 0);
+    const rowsPerSide = maxIdx + 1;
+    const compact = rowsPerSide > 9;
+    const rowStep = compact ? 22 : 36;
+    const startY = compact ? 42 : 54;
+    const padH = compact ? 13 : 14;
+    const lblH = compact ? 17 : 20;
+    const pcbX = 114, pcbY = 26, pcbW = 202;
+    const pcbH = Math.max(282, startY + rowsPerSide * rowStep + 18 - pcbY);
+    const svgH = pcbY + pcbH + 22;
+    svg.setAttribute('viewBox', `0 0 560 ${svgH}`);
+
+    const matchedCount = b.pins.filter(pinMatchesFilter).length;
+    if ($('pinCountPill')) {
+      $('pinCountPill').textContent = (state.pinFilter === 'all' && !state.pinSearch.trim())
+        ? `${b.pins.length} pins`
+        : `${matchedCount}/${b.pins.length} pins`;
+    }
+    if ($('gpioMatrixTitle')) {
+      $('gpioMatrixTitle').textContent = `${b.pins.length}-Pin Live State & Electrical Limits (${b.slug})`;
+    }
 
     let markup = `<defs>
       <linearGradient id="pcbMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c3cdd6"/><stop offset="50%" stop-color="#8b96a1"/><stop offset="100%" stop-color="#5d6770"/></linearGradient>
@@ -1439,11 +1861,12 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       if (p) allVisualWires.push({ pin: p, label: rw.ext, color: rw.color, fault: false, mv: p.maxMv });
     });
 
-    const targetBoxX = 418, targetBoxW = 112;
+    const targetBoxX = 434, targetBoxW = 118;
+    const targetBoxH = Math.max(248, pcbH - 26);
     const hasFault = !rep.ok && state.wires.length > 0;
     const targetTitle = (presetInfo && presetInfo.board === b.slug) ? presetInfo.targetLabel : (isRk ? 'External Buses' : 'External Target');
     markup += `
-      <rect x="${targetBoxX}" y="42" width="${targetBoxW}" height="248" rx="9" fill="${hasFault ? '#2a1215' : '#182028'}" stroke="${hasFault ? '#ef4444' : '#3a4654'}" stroke-width="1.6"/>
+      <rect x="${targetBoxX}" y="42" width="${targetBoxW}" height="${targetBoxH}" rx="9" fill="${hasFault ? '#2a1215' : '#182028'}" stroke="${hasFault ? '#ef4444' : '#3a4654'}" stroke-width="1.6"/>
       <text x="${targetBoxX + targetBoxW / 2}" y="60" text-anchor="middle" fill="${hasFault ? '#fca5a5' : '#e2eaf2'}" font-size="8.2" font-family="monospace" font-weight="700">${escHtml(targetTitle.slice(0, 18))}</text>
       <line x1="${targetBoxX + 10}" y1="68" x2="${targetBoxX + targetBoxW - 10}" y2="68" stroke="${hasFault ? '#7f1d1d' : '#2e3a46'}"/>`;
 
@@ -1452,7 +1875,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     allVisualWires.forEach((vw, idx) => {
       const ty = 86 + idx * 34;
       const p = vw.pin;
-      const py = 54 + p.idx * 36 + 7;
+      const py = startY + p.idx * rowStep + padH / 2;
       const isLeft = p.side === 'left';
       const sx = isLeft ? pcbX + 6 : pcbX + pcbW - 6;
       const tx = targetBoxX;
@@ -1462,54 +1885,67 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         const mx = (sx + tx) / 2;
         pathD = `M ${sx} ${py} C ${mx} ${py}, ${mx} ${ty}, ${tx} ${ty}`;
       } else {
-        // Route cleanly below PCB bottom to target on right
-        const dropY = 314 - idx * 3;
-        pathD = `M ${sx} ${py} C 92 ${py}, 92 ${dropY}, 212 ${dropY} S 388 ${ty}, ${tx} ${ty}`;
+        const dropY = pcbY + pcbH + 10 - idx * 3;
+        pathD = `M ${sx} ${py} C 96 ${py}, 96 ${dropY}, 216 ${dropY} S 404 ${ty}, ${tx} ${ty}`;
       }
       wireLayer.push(`<path class="${vw.fault ? 'fault-arc' : ''}" d="${pathD}" fill="none" stroke="${vw.color}" stroke-width="${vw.fault ? 3 : 2.2}" stroke-linecap="round" stroke-dasharray="${vw.fault ? '6 3' : ''}"/>`);
       wireLayer.push(`<circle cx="${tx}" cy="${ty}" r="3.6" fill="${vw.color}" stroke="#0b1015" stroke-width="1"/>`);
       wireLayer.push(`<text x="${tx + 10}" y="${ty + 3}" fill="${vw.fault ? '#fca5a5' : '#cbd5e1'}" font-size="8.2" font-family="monospace" font-weight="600">${escHtml(vw.label)} (${(vw.mv / 1000).toFixed(1)}V)</text>`);
     });
 
+    const statusBoxY = 42 + targetBoxH - 46;
     if (hasFault && rep.first_violation) {
-      markup += `<rect x="${targetBoxX + 8}" y="236" width="${targetBoxW - 16}" height="44" rx="5" fill="#7f1d1d" stroke="#ef4444"/>
-        <text x="${targetBoxX + targetBoxW / 2}" y="254" text-anchor="middle" fill="#fff" font-size="8" font-family="monospace" font-weight="700">VETO LOCKED</text>
-        <text x="${targetBoxX + targetBoxW / 2}" y="269" text-anchor="middle" fill="#fecaca" font-size="7.2" font-family="monospace">${escHtml(rep.first_violation.pin)} max ${(rep.first_violation.pin_max_mv || 0) / 1000}V</text>`;
+      markup += `<rect x="${targetBoxX + 8}" y="${statusBoxY - 6}" width="${targetBoxW - 16}" height="44" rx="5" fill="#7f1d1d" stroke="#ef4444"/>
+        <text x="${targetBoxX + targetBoxW / 2}" y="${statusBoxY + 12}" text-anchor="middle" fill="#fff" font-size="8" font-family="monospace" font-weight="700">VETO LOCKED</text>
+        <text x="${targetBoxX + targetBoxW / 2}" y="${statusBoxY + 27}" text-anchor="middle" fill="#fecaca" font-size="7.2" font-family="monospace">${escHtml(rep.first_violation.pin)} max ${(rep.first_violation.pin_max_mv || 0) / 1000}V</text>`;
     } else {
-      markup += `<rect x="${targetBoxX + 8}" y="244" width="${targetBoxW - 16}" height="34" rx="5" fill="#102a1f" stroke="#22c55e"/>
-        <text x="${targetBoxX + targetBoxW / 2}" y="264" text-anchor="middle" fill="#86efac" font-size="8" font-family="monospace" font-weight="700">SAFE · ${state.wires.length} WIRES</text>`;
+      markup += `<rect x="${targetBoxX + 8}" y="${statusBoxY}" width="${targetBoxW - 16}" height="34" rx="5" fill="#102a1f" stroke="#22c55e"/>
+        <text x="${targetBoxX + targetBoxW / 2}" y="${statusBoxY + 20}" text-anchor="middle" fill="#86efac" font-size="8" font-family="monospace" font-weight="700">SAFE · ${state.wires.length} WIRES</text>`;
     }
 
     markup += `<g id="wireLayer">${wireLayer.join('')}</g><g id="pinsLayer"></g>`;
     svg.innerHTML = markup;
 
-    // Populate interactive pin pads + half-moon castellated rings
+    // Populate interactive pin pads + numbered 40-pin / DIP / castellated headers
     const layer = $('pinsLayer');
     b.pins.forEach((p) => {
-      const y = 54 + p.idx * 36;
+      const y = startY + p.idx * rowStep;
       const isLeft = p.side === 'left';
       const padX = isLeft ? pcbX - 8 : pcbX + pcbW - 10;
-      const lblX = isLeft ? 8 : pcbX + pcbW + 14;
-      const lblW = isRk ? 84 : 82;
+      const lblW = compact ? 96 : 86;
+      const lblX = isLeft ? (pcbX - 12 - lblW) : (pcbX + pcbW + 12);
       const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? state.pinLevels[p.name] : null;
       const isFault = faultPins.has(p.name);
-      const padFill = isFault ? '#ef4444' : (p.name === '5V' ? '#dc2626' : (p.name === 'GND' ? '#52525b' : (p.name === '3V3' ? '#ea580c' : (p.maxMv === 1800 ? '#f59e0b' : 'url(#goldPad)'))));
+      const is5v = p.role === 'power_5v' || p.name === '5V' || p.name.startsWith('5V_') || p.name === 'VBUS' || p.name === 'VSYS' || p.name === 'VIN';
+      const isGnd = p.role === 'ground' || p.name === 'GND' || p.name.startsWith('GND_') || p.name === 'AGND';
+      const is3v3 = p.role === 'power_3v3' || p.name === '3V3' || p.name.startsWith('3V3_') || p.name === 'VBAT';
+      const padFill = isFault ? '#ef4444' : (is5v ? '#dc2626' : (isGnd ? '#52525b' : (is3v3 ? '#ea580c' : (p.maxMv === 1800 ? '#f59e0b' : (p.reserved ? '#7c3aed' : (p.strapping ? '#eab308' : 'url(#goldPad)'))))));
       const lvlColor = lvl === 1 ? '#22c55e' : (lvl === 0 ? '#64748b' : '#11161b');
+      const dimmed = !pinMatchesFilter(p);
 
       const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.setAttribute('class', 'pin-hit' + (state.selectedPin === p.name ? ' selected' : '') + (isFault ? ' fault' : ''));
+      g.setAttribute('class', 'pin-hit' + (state.selectedPin === p.name ? ' selected' : '') + (isFault ? ' fault' : '') + (dimmed ? ' dimmed' : ''));
       g.setAttribute('data-pin', p.name);
       g.setAttribute('tabindex', '0');
       g.setAttribute('role', 'button');
       g.setAttribute('aria-label', `${p.name} ${p.alias || ''} max ${p.maxMv} mV`);
-      const shortTxt = isRk ? p.name.replace('SARADC_', 'ADC').replace('UART', 'U').replace('TTYFIQ0_', 'FIQ_') : (p.name + (p.gpio !== null ? (p.holdNote ? '·HOLD' : '·G' + p.gpio) : ''));
+      const pNum = p.physPin ? `${p.physPin}·` : '';
+      const rawShort = isRk
+        ? p.name.replace('SARADC_', 'ADC').replace('UART', 'U').replace('TTYFIQ0_', 'FIQ_')
+        : (compact ? `${pNum}${p.name.replace(/_[0-9]+$/, '')}` : (p.name + (p.gpio !== null ? '·G' + p.gpio : '')));
+      const shortTxt = rawShort.slice(0, compact ? 13 : 12);
+      const strokeCol = is5v ? '#fca5a5' : (is3v3 ? '#fdba74' : (p.maxMv === 1800 || p.strapping ? '#f59e0b' : (p.reserved ? '#c4b5fd' : '#ded6c8')));
       g.innerHTML =
-        (isFault ? `<circle class="fault-arc" cx="${padX + 9}" cy="${y + 7}" r="12" fill="none" stroke="#ef4444" stroke-width="2"/>` : '') +
-        `<rect class="pin-pad" x="${padX}" y="${y}" width="18" height="14" rx="4" fill="${padFill}" stroke="#14191f" stroke-width="0.8"/>` +
-        `<circle cx="${padX + 9}" cy="${y + 7}" r="3.4" fill="${lvlColor}"/>` +
-        `<rect class="pin-label-bg" x="${lblX}" y="${y - 3}" width="${lblW}" height="20" rx="5" fill="#fffdf8" stroke="${p.maxMv === 1800 || p.holdNote ? '#f59e0b' : '#ded6c8'}"/>` +
-        `<text class="pin-label-txt" x="${lblX + lblW / 2}" y="${y + 10.5}" text-anchor="middle" font-size="8.8" font-family="monospace" font-weight="700" fill="#1e2328">${escHtml(shortTxt)}</text>`;
-      const activatePin = () => { state.selectedPin = p.name; renderBoardSvg(); renderPinCard(); };
+        (isFault ? `<circle class="fault-arc" cx="${padX + 9}" cy="${y + padH / 2}" r="11" fill="none" stroke="#ef4444" stroke-width="2"/>` : '') +
+        `<rect class="pin-pad" x="${padX}" y="${y}" width="18" height="${padH}" rx="4" fill="${padFill}" stroke="#14191f" stroke-width="0.8"/>` +
+        `<circle cx="${padX + 9}" cy="${y + padH / 2}" r="${compact ? 2.8 : 3.4}" fill="${lvlColor}"/>` +
+        `<rect class="pin-label-bg" x="${lblX}" y="${y - 2}" width="${lblW}" height="${lblH}" rx="4" fill="#fffdf8" stroke="${strokeCol}"/>` +
+        `<text class="pin-label-txt" x="${lblX + lblW / 2}" y="${y + (compact ? 9.5 : 11)}" text-anchor="middle" font-size="${compact ? 7.8 : 8.6}" font-family="monospace" font-weight="700" fill="#1e2328">${escHtml(shortTxt)}</text>`;
+      const activatePin = () => {
+        state.selectedPin = p.name;
+        renderBoardSvg();
+        renderPinCard();
+      };
       g.addEventListener('click', activatePin);
       g.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activatePin(); }
@@ -2061,6 +2497,65 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   }
 
   // --- Transport Implementations ---
+  async function fetchLocalApi(path) {
+    const t0 = performance.now();
+    const r = await fetch(path, {
+      headers: { 'X-Simbot-Token': state.sessionToken },
+      cache: 'no-store'
+    });
+    const data = await r.json();
+    return { ok: r.ok && data && data.ok !== false, status: r.status, data, elapsedMs: Math.round(performance.now() - t0) };
+  }
+
+  async function refreshDeskHardware(runTqk = true) {
+    if (!state.localProxyAvailable) {
+      showToast(state.lang === 'zh' ? '请在本机运行 simbot ui 以使用桌面硬件检查' : 'Run `simbot ui` locally for live Desk USB / ADB / TQK.', 'warn');
+      return;
+    }
+    try {
+      const [uRes, aRes] = await Promise.all([
+        fetchLocalApi('/api/local/usb/tree'),
+        fetchLocalApi('/api/local/adb/devices')
+      ]);
+      const usb = uRes.data || {};
+      const flat = [];
+      (usb.buses || []).forEach((bus) => {
+        const walk = (nodes) => (nodes || []).forEach((n) => { flat.push(n); walk(n.children); });
+        walk(bus.devices);
+      });
+      const lab = flat.filter((d) => d.suggested_board || d.kind === 'dev_board' || d.kind === 'debugger_probe' || d.kind === 'usb_uart_bridge');
+      $('dkUsbCount').textContent = `${flat.length} / ${lab.length} lab`;
+      $('dkUsbWarn').textContent = (usb.warnings || []).length ? `${usb.warnings.length} warn` : '0 (safe)';
+      $('dkUsbTbody').innerHTML = flat.length
+        ? flat.map((d) => {
+            const pwr = d.bus_power_ma ? `${d.bus_power_used_ma || 0}/${d.bus_power_ma} mA` : '—';
+            const cls = d.suggested_board ? `<span class="pill ok">${escHtml(d.suggested_board)}</span>` : escHtml(d.kind || 'usb');
+            const port = (d.serial_ports || []).join(', ') || d.serial || '—';
+            return `<tr><td><code>${escHtml(d.vid_pid || '')}</code></td><td>${escHtml(d.name || '')}</td><td>${cls}</td><td><code>${escHtml(pwr)}</code></td><td><code>${escHtml(port)}</code></td></tr>`;
+          }).join('')
+        : '<tr><td colspan="5" style="color:var(--muted)">No USB devices reported.</td></tr>';
+
+      const adb = aRes.data || {};
+      const devs = Array.isArray(adb.devices) ? adb.devices : [];
+      $('dkAdbCount').textContent = devs.length ? `${devs.length} (${devs.map((x) => x.serial).join(', ')})` : '0 online';
+    } catch (e) {
+      log('desk usb/adb refresh error: ' + e);
+    }
+    if (runTqk) {
+      try {
+        const tRes = await fetchLocalApi('/api/local/tqk');
+        const td = tRes.data || {};
+        $('dkTqkScore').textContent = `${td.passed_count ?? 0}/${td.total_count ?? 15} PASS (${td.elapsed_us ?? 0} µs)`;
+        const checks = Array.isArray(td.checks) ? td.checks : [];
+        $('dkTqkTbody').innerHTML = checks.map((c) =>
+          `<tr><td><code>${escHtml(c.req_id)}</code></td><td><code>${escHtml(c.domain)}</code></td><td>${escHtml(c.title)}</td><td><span class="pill ${c.passed ? 'ok' : 'err'}">${c.passed ? '✓ PASS' : '✗ FAIL'}</span></td></tr>`
+        ).join('');
+      } catch (e) {
+        log('desk tqk error: ' + e);
+      }
+    }
+  }
+
   async function detectLocalCliProxy() {
     const h = window.location.hostname;
     if (h !== '127.0.0.1' && h !== 'localhost') return;
@@ -2074,12 +2569,18 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         state.transport = 'local_cli';
         state.localPorts = Array.isArray(d.serial_ports) ? d.serial_ports : [];
         populatePorts();
+        if ($('signinLink')) $('signinLink').style.display = 'none';
+        if ($('deskNavBtn')) $('deskNavBtn').style.display = 'inline-flex';
+        if ($('inspectBtn')) $('inspectBtn').disabled = false;
         if (d.update_available && d.latest_version) {
           $('updateBanner').classList.add('show');
-          $('updateText').innerHTML = `Signed update <strong>${escHtml(d.latest_version)}</strong> available · run <code>simbot self update</code>`;
+          $('updateText').innerHTML = `Signed update <strong>${escHtml(d.latest_version)}</strong> available · run <code>simbot update</code>`;
         }
         renderTransportBar();
-        log(`local_cli detected · ${state.localPorts.length} serial port(s)`);
+        log(`local_cli v${d.version || ''} detected · ${state.localPorts.length} serial port(s)`);
+        if (state.localPorts.length > 0 && !state.connected) {
+          await connectActiveTransport();
+        }
       }
     } catch (_) {}
   }
@@ -2099,8 +2600,12 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         const d = await r.json();
         state.localPorts = Array.isArray(d.ports) ? d.ports : [];
         populatePorts();
+        showToast(state.lang === 'zh' ? `已重扫串口：发现 ${state.localPorts.length} 个` : `Rescanned: ${state.localPorts.length} serial port(s)`, state.localPorts.length ? 'ok' : 'warn');
       }
-    } catch (e) { log('port scan error: ' + e); }
+    } catch (e) {
+      log('port scan error: ' + e);
+      showToast('Port scan failed: ' + e, 'err');
+    }
   }
 
   async function connectActiveTransport() {
@@ -2236,8 +2741,65 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   async function sendRpc(verb) {
     const clean = String(verb || '').trim();
     if (!clean) return null;
+    const t0 = performance.now();
+
+    // Host-local Rust RPCs work immediately with zero serial board attached!
+    if (clean.startsWith('host.')) {
+      if (!state.localProxyAvailable) {
+        const msg = state.lang === 'zh' ? 'host.* 命令需要本机运行 simbot ui（http://127.0.0.1:18420）' : 'host.* commands require local `simbot ui` proxy.';
+        renderRpcResult(clean, false, { ok: false, error: msg }, 0, msg);
+        showToast(msg, 'warn');
+        return { ok: false, error: msg };
+      }
+      const routeMap = {
+        'host.usb': '/api/local/usb/tree',
+        'host.adb': '/api/local/adb/devices',
+        'host.tqk': '/api/local/tqk',
+        'host.ports': '/api/local/serial/ports'
+      };
+      const ep = routeMap[clean];
+      if (!ep) {
+        const msg = `Unknown host verb: ${clean} (try host.usb, host.adb, host.tqk, host.ports)`;
+        renderRpcResult(clean, false, { ok: false, error: msg }, 0, msg);
+        showToast(msg, 'warn');
+        return { ok: false, error: msg };
+      }
+      try {
+        const res = await fetchLocalApi(ep);
+        const sum = clean === 'host.tqk'
+          ? `${res.data.passed_count}/${res.data.total_count} PASS · ${res.data.elapsed_us} µs`
+          : (clean === 'host.adb' ? `${res.data.device_count || 0} ADB target(s)` : `HTTP ${res.status}`);
+        renderRpcResult(clean, res.ok, res.data, res.elapsedMs, sum);
+        log(`${clean} -> ${sum}`);
+        showToast(`${clean} · ${sum}`, res.ok ? 'ok' : 'err');
+        if (clean === 'host.usb' || clean === 'host.adb' || clean === 'host.tqk') {
+          refreshDeskHardware(clean === 'host.tqk');
+        }
+        return res.data;
+      } catch (e) {
+        renderRpcResult(clean, false, { ok: false, error: String(e) }, Math.round(performance.now() - t0), String(e));
+        showToast(`${clean} failed`, 'err');
+        return { ok: false, error: String(e) };
+      }
+    }
+
+    // Auto-connect seamlessly if local proxy has a detected USB serial port
+    if (!state.connected && state.transport === 'local_cli' && state.localProxyAvailable && state.localPorts.length > 0) {
+      state.selectedPort = $('portSelect').value || state.localPorts[0] || '';
+      if (state.selectedPort) {
+        state.connected = true;
+        $('inspectBtn').disabled = false;
+        applyLang();
+      }
+    }
+
     if (!state.connected) {
-      showAlert(state.lang === 'zh' ? '请先点击「连接设备」' : 'Connect to a device first.', false);
+      const msg = state.lang === 'zh'
+        ? '未连接串口板卡：请插上开发板点「连接设备」，或直接点绿色 host.usb / host.tqk 按钮测试本机硬件'
+        : 'No board connected. Click Connect (or try green host.usb / host.tqk chips for local host hardware).';
+      showAlert(msg, 'warn');
+      renderRpcResult(clean, false, { ok: false, error: 'not_connected', hint: 'Click Connect or run host.usb / host.tqk' }, 0, msg);
+      showToast(state.lang === 'zh' ? '请先连接设备，或试 host.usb / host.tqk' : 'Connect a board first, or try host.usb / host.tqk', 'warn');
       return null;
     }
     showAlert('', false);
@@ -2250,26 +2812,38 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
           body: JSON.stringify({ port, verb: clean })
         });
         const data = await r.json();
+        const ms = Math.round(performance.now() - t0);
         log(`cli_proxy(${clean}) -> ${JSON.stringify(data).slice(0, 180)}`);
-        if (data && data.response) { applyRpcPayload(data.response); return data.response; }
+        if (data && data.response) {
+          applyRpcPayload(data.response);
+          const resp = data.response;
+          const sum = resp.firmware
+            ? `${resp.firmware} · ${resp.temp_c ?? '—'}°C`
+            : (resp.verdict ? `${resp.verdict} (${resp.edges ?? 0} edges)` : `ok=${resp.ok}`);
+          renderRpcResult(clean, resp.ok !== false, resp, ms, sum);
+          showToast(`RPC ${clean} · ${ms} ms`, resp.ok !== false ? 'ok' : 'warn');
+          return resp;
+        }
         if (!r.ok || (data && data.ok === false)) {
           const errMsg = (data && data.error) || `HTTP ${r.status}`;
           if (errMsg.includes('port_not_in_detected') || errMsg.includes('serial') || r.status === 502) {
             state.connected = false;
-            $('inspectBtn').disabled = true;
             $('healthDot').className = 'dot warn';
             applyLang();
             refreshLocalPorts();
           }
+          renderRpcResult(clean, false, data, ms, errMsg);
           showAlert(`USB serial disconnected or busy (${errMsg}). Click Rescan and Connect to recover.`, 'err');
+          showToast(`RPC ${clean} error: ${errMsg}`, 'err');
         }
         return data;
       } catch (e) {
         state.connected = false;
-        $('inspectBtn').disabled = true;
         $('healthDot').className = 'dot err';
         applyLang();
+        renderRpcResult(clean, false, { ok: false, error: String(e) }, Math.round(performance.now() - t0), String(e));
         showAlert(`Local CLI proxy unreachable (${e}). Restart \`simbot ui\` and click Connect.`, 'err');
+        showToast('Local CLI proxy unreachable', 'err');
         return { ok: false, error: String(e) };
       }
     }
@@ -2280,17 +2854,24 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       });
       await state.serialWriter.write(new TextEncoder().encode(`RPC ${clean}\n`));
       log(`usb -> RPC ${clean}`);
-      return await p;
+      const res = await p;
+      const ms = Math.round(performance.now() - t0);
+      renderRpcResult(clean, Boolean(res && res.ok !== false), res || { ok: false, error: 'timeout' }, ms, res ? 'Web Serial reply' : 'timeout (3.5s)');
+      return res;
     }
     if (state.transport === 'wifi_lan') {
       const base = $('wifiOriginInput').value.trim().replace(/\/+$/, '');
       try {
         const r = await fetch(`${base}/api/rpc?m=${encodeURIComponent(clean)}`, { method: 'POST', mode: 'cors' });
         const d = await r.json();
+        const ms = Math.round(performance.now() - t0);
         log(`wifi(${clean}) -> HTTP ${r.status}`);
         applyRpcPayload(d);
+        renderRpcResult(clean, r.ok, d, ms, `Wi-Fi HTTP ${r.status}`);
+        showToast(`Wi-Fi ${clean} · ${ms} ms`, r.ok ? 'ok' : 'err');
         return d;
       } catch (e) {
+        renderRpcResult(clean, false, { ok: false, error: String(e) }, Math.round(performance.now() - t0), String(e));
         showAlert('Wi-Fi LAN request failed (HTTPS mixed-content may block plain HTTP; switch to Local CLI or USB Serial): ' + e, 'err');
         return null;
       }
@@ -2298,6 +2879,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     if (state.transport === 'ble_nus' && state.bleRxChar) {
       await state.bleRxChar.writeValue(new TextEncoder().encode(`RPC ${clean}\n`));
       log(`ble -> RPC ${clean}`);
+      renderRpcResult(clean, true, { ok: true, sent: clean, transport: 'ble_nus' }, Math.round(performance.now() - t0), 'Sent over BLE NUS');
       return { ok: true, sent: clean };
     }
     return null;
@@ -2370,6 +2952,61 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     switchTab('board');
     await sendRpc('board.inspect');
   });
+  if ($('deskNavBtn')) {
+    $('deskNavBtn').addEventListener('click', async () => {
+      $('toolbox').open = true;
+      switchTab('desk');
+      await refreshDeskHardware(true);
+      showToast('Desk USB, ADB & 15/15 TQK refreshed', 'ok');
+    });
+  }
+  if ($('btnRefreshDesk')) {
+    $('btnRefreshDesk').addEventListener('click', () => refreshDeskHardware(true));
+  }
+  if ($('btnRunDeskTqk')) {
+    $('btnRunDeskTqk').addEventListener('click', () => sendRpc('host.tqk'));
+  }
+  if ($('wireSelectedPinBtn')) {
+    $('wireSelectedPinBtn').addEventListener('click', () => {
+      const b = curBoard();
+      const p = b.pins.find((x) => x.name === state.selectedPin) || b.pins[0];
+      if (!p) return;
+      $('toolbox').open = true;
+      switchTab('wiring');
+      $('wfPin').value = p.name;
+      $('wfMv').value = String(p.maxMv || b.logicMv || 3300);
+      if (p.caps && p.caps.length) $('wfRole').value = p.caps[0];
+      $('wfSignal').value = `${p.name}_SIG`;
+      $('wfSignal').focus();
+      showToast(`Ready to wire ${p.name} (${p.maxMv} mV)`, 'ok');
+    });
+  }
+  document.querySelectorAll('[data-pfilter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.pinFilter = btn.getAttribute('data-pfilter') || 'all';
+      document.querySelectorAll('[data-pfilter]').forEach((x) => x.classList.toggle('active', x === btn));
+      renderBoardSvg();
+    });
+  });
+  if ($('pinSearchInput')) {
+    $('pinSearchInput').addEventListener('input', (ev) => {
+      state.pinSearch = ev.target.value || '';
+      renderBoardSvg();
+    });
+  }
+  document.querySelectorAll('[data-rpc-chip]').forEach((chip) => {
+    chip.addEventListener('click', async () => {
+      const verb = chip.getAttribute('data-rpc-chip');
+      $('cmdInput').value = verb;
+      await sendRpc(verb);
+    });
+  });
+  if ($('copyRpcOutBtn')) {
+    $('copyRpcOutBtn').addEventListener('click', () => copyText(state.lastRpcText || '', 'RPC JSON'));
+  }
+  if ($('closeRpcOutBtn')) {
+    $('closeRpcOutBtn').addEventListener('click', () => $('rpcResultWrap').classList.remove('show'));
+  }
   $('openWiringTabBtn').addEventListener('click', () => {
     $('toolbox').open = true;
     switchTab('wiring');
@@ -2378,6 +3015,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   $('cmdForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const v = $('cmdInput').value.trim() || 'status';
+    $('cmdInput').value = v;
     await sendRpc(v);
   });
   $('addWireForm').addEventListener('submit', (ev) => {
@@ -2404,10 +3042,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       showAlert('', false);
     }
   });
-  const copyToml = () => {
-    navigator.clipboard?.writeText(exportWiringToml());
-    log('copied wiring.toml');
-  };
+  const copyToml = () => copyText(exportWiringToml(), 'wiring.toml');
   $('copyTomlQuickBtn').addEventListener('click', copyToml);
   $('btnCopyWiringToml').addEventListener('click', copyToml);
   $('btnDownloadWiringToml').addEventListener('click', () => {
@@ -2416,18 +3051,20 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     a.href = URL.createObjectURL(blob);
     a.download = `${state.boardSlug}-wiring.toml`;
     a.click();
+    showToast(`Downloaded ${state.boardSlug}-wiring.toml`, 'ok');
   });
   $('copyCliBtn').addEventListener('click', () => {
     const v = $('cmdInput').value.trim() || 'status';
-    const cli = v === 'probe.run' ? 'simbot pwm-check capture.vcd --spec bridge.toml' : 'simbot ui --once-json';
-    navigator.clipboard?.writeText(cli);
-    log('copied CLI: ' + cli);
+    const cli = v.startsWith('host.')
+      ? `simbot ${v.replace('host.', '')}`
+      : (v === 'probe.run' ? 'simbot pwm-check capture.vcd --spec bridge.toml' : `simbot ui --rpc ${v}${state.selectedPort ? ' --serial ' + state.selectedPort : ''}`);
+    copyText(cli, cli);
   });
-  $('copyPinCliBtn').addEventListener('click', () => {
-    navigator.clipboard?.writeText($('pinCliHint').textContent);
-    log('copied pin CLI');
+  $('copyPinCliBtn').addEventListener('click', () => copyText($('pinCliHint').textContent, 'pin CLI'));
+  $('sim5vVetoBtn').addEventListener('click', () => {
+    simulateOvervoltageCheck(state.selectedPin);
+    showToast(`Simulated 5V overvoltage check on ${state.selectedPin}`, 'warn');
   });
-  $('sim5vVetoBtn').addEventListener('click', () => simulateOvervoltageCheck(state.selectedPin));
   document.querySelectorAll('[data-scope-zoom]').forEach((b) => {
     b.addEventListener('click', () => {
       state.scopeZoom = Number(b.getAttribute('data-scope-zoom')) || 1;
@@ -2474,10 +3111,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       }
     });
   }
-  $('copyUpdateBtn').addEventListener('click', () => {
-    navigator.clipboard?.writeText('simbot self update');
-    log('copied: simbot self update');
-  });
+  $('copyUpdateBtn').addEventListener('click', () => copyText('simbot update', 'simbot update'));
   document.querySelectorAll('[data-quick-rpc]').forEach((b) => {
     b.addEventListener('click', () => sendRpc(b.getAttribute('data-quick-rpc')));
   });

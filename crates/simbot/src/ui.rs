@@ -347,7 +347,7 @@ fn build_capabilities_json(cfg: &UiConfig, include_session_token: bool) -> Strin
         .as_ref()
         .map(|(v, _)| format!("\"{}\"", esc_json(v)))
         .unwrap_or_else(|| "null".to_string());
-    let current_ver = env!("CARGO_PKG_VERSION");
+    let current_ver = crate::style::display_version();
     let update_available = cfg
         .latest_version_hint
         .as_ref()
@@ -725,6 +725,20 @@ fn handle_client(mut stream: TcpStream, cfg: &UiConfig) {
                     write_http(&mut stream, "200 OK", "application/json; charset=utf-8", body.as_bytes());
                 }
             }
+        }
+        ("GET", "/api/local/tqk") => {
+            if !is_authorized_local_api(&req, cfg) {
+                write_http(
+                    &mut stream,
+                    "403 Forbidden",
+                    "application/json; charset=utf-8",
+                    b"{\"ok\":false,\"error\":\"forbidden_missing_or_invalid_session_token_or_origin\"}",
+                );
+                return;
+            }
+            let (_ok, j) = crate::tqk::build_tqk_json();
+            let body = j.to_json_string();
+            write_http(&mut stream, "200 OK", "application/json; charset=utf-8", body.as_bytes());
         }
         ("POST", "/api/local/serial/rpc") => {
             if !is_authorized_local_api(&req, cfg) {
