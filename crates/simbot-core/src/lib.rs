@@ -11,12 +11,14 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 #![forbid(unsafe_code)]
 
+mod adb_proto;
 mod benevolent_io;
 mod c5_rpc;
 mod mcap_check;
 mod ota_gate;
 mod pin_check;
 mod pio_probe;
+mod probe_safety;
 mod rl_env;
 mod shan_io;
 mod trust_vault;
@@ -24,6 +26,12 @@ mod twin;
 mod usb_atlas;
 mod vd_v1;
 
+pub use adb_proto::{
+    A_AUTH, A_CLSE, A_CNXN, A_OKAY, A_OPEN, A_SYNC, A_WRTE, ADB_AUTH_RSAPUBLICKEY,
+    ADB_AUTH_SIGNATURE, ADB_AUTH_TOKEN, ADB_HEADER_LEN, ADB_MAX_PAYLOAD_DEFAULT,
+    ADB_PROTOCOL_VERSION, AdbHeader, AdbProtoError, AdbShellSafety, adb_payload_checksum,
+    classify_adb_shell_command, decode_smart_len, encode_smart_len,
+};
 pub use c5_rpc::{
     C5_RPC_PROTOCOL, C5Effect, C5Event, C5OledView, C5RpcReject, C5RpcVerb, C5State, C5Transport,
     reduce_c5,
@@ -62,6 +70,11 @@ pub use pio_probe::{
     PIN_WH, PIN_WL, PioEdgeSample, PioProbeReport, PioProbeStream, PioProbeVerdict, ProbeDecision,
     analyze_pio_gate_capture, decide_probe_facts, synthesize_single_phase_capture,
 };
+pub use probe_safety::{
+    STM32F1_TIM1_MAP, STM32F4_G4_TIM1_MAP, Stm32Tim1Map, Stm32Tim1SafetyReport, Stm32Tim1Verdict,
+    decode_stm32_dev_id, decode_stm32_dtg_ns, evaluate_stm32_tim1_registers, gdb_rsp_checksum,
+    lookup_stm32_tim1_map, parse_gdb_le_u32_hex, parse_gdb_rsp_packet,
+};
 pub use rl_env::{
     RL_TASKS, RlDomain, RlPairResult, RlTaskSpec, check_wiring_task_requirement,
     evaluate_builtin_rl_pair, lookup_rl_task,
@@ -74,8 +87,9 @@ pub use trust_vault::{
 };
 pub use twin::{Band, DriftState, Observation, TWIN_MAX_FUTURE_SKEW_MS, compare_drift};
 pub use usb_atlas::{
-    TypecPdContract, TypecPdVerdict, USB_FINGERPRINTS, UsbDeviceKind, UsbHardwareFingerprint,
-    UsbPowerVerdict, evaluate_typec_pd_contract, evaluate_usb_power_budget,
+    TypecCableTier, TypecCableVdoReport, TypecPdContract, TypecPdVerdict, USB_FINGERPRINTS,
+    UsbDeviceKind, UsbHardwareFingerprint, UsbPowerVerdict, decode_typec_cable_vdo,
+    evaluate_typec_pd_contract, evaluate_usb_power_budget, lookup_cable_vendor,
     lookup_usb_fingerprint,
 };
 pub use vd_v1::{

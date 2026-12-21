@@ -5,13 +5,16 @@
 
 #[doc(hidden)]
 pub mod aead;
+pub mod adb;
 pub mod commands;
 #[doc(hidden)]
 pub mod json_mini;
 pub mod mcap;
+pub mod mesh_token;
 #[doc(hidden)]
 pub mod net;
 pub mod pin_check;
+pub mod probe;
 pub mod pwm;
 pub mod rl_env;
 #[doc(hidden)]

@@ -585,6 +585,140 @@ pub const fn evaluate_typec_pd_contract(c: TypecPdContract) -> TypecPdVerdict {
     }
 }
 
+/// USB Type-C 线缆综合等级（一眼区分 1 元纯充电线 vs 10 元 USB2 60W vs Apple 240W 充电线 vs 100+ 元雷电 4 全功能线）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypecCableTier {
+    Tier0ChargeOnly,
+    Tier1Usb2Spr60w,
+    Tier2Usb2HighPowerEmarker,
+    Tier3Usb3DpFullFeature,
+    Tier4Usb4ThunderboltPro,
+}
+
+impl TypecCableTier {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Tier0ChargeOnly => "TIER_0_CHARGE_ONLY",
+            Self::Tier1Usb2Spr60w => "TIER_1_USB2_60W",
+            Self::Tier2Usb2HighPowerEmarker => "TIER_2_USB2_100W_240W_EMARKER",
+            Self::Tier3Usb3DpFullFeature => "TIER_3_USB3_DP_FULL_FEATURE",
+            Self::Tier4Usb4ThunderboltPro => "TIER_4_USB4_THUNDERBOLT_PRO",
+        }
+    }
+
+    pub const fn summary(self) -> &'static str {
+        match self {
+            Self::Tier0ChargeOnly => "Charge-only cable (NO data lines; devboards will appear dead)",
+            Self::Tier1Usb2Spr60w => "Basic USB 2.0 480 Mbps / 60W (3A) cable (OK for UART/flash, no DP/Thunderbolt)",
+            Self::Tier2Usb2HighPowerEmarker => "High-power eMarker charge cable (100W/240W EPR, USB 2.0 480 Mbps only — e.g. Apple 240W woven charge cable)",
+            Self::Tier3Usb3DpFullFeature => "Full-feature USB 3.2 (5-20 Gbps) + DisplayPort Alt Mode cable",
+            Self::Tier4Usb4ThunderboltPro => "Flagship USB4 / Thunderbolt 4 (40-80 Gbps) + DP Alt Mode + high-power eMarker cable",
+        }
+    }
+}
+
+/// 按 USB PD 3.1 Rev 2.0（Table 6-32 / 6-38 / 6-42）解码出的 eMarker 线缆完整能力报告。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TypecCableVdoReport {
+    pub id_header_vdo: u32,
+    pub cable_vdo1: u32,
+    pub vendor_id: u16,
+    pub vendor_name: &'static str,
+    pub is_active_cable: bool,
+    pub modal_operation_alt_mode: bool,
+    pub max_speed_gbps_x10: u16,
+    pub speed_label: &'static str,
+    pub max_current_ma: u32,
+    pub max_voltage_mv: u32,
+    pub max_power_w: u32,
+    pub epr_capable: bool,
+    pub dp_alt_capable: bool,
+    pub thunderbolt_usb4_capable: bool,
+    pub tier: TypecCableTier,
+}
+
+pub const fn lookup_cable_vendor(vid: u16) -> &'static str {
+    match vid {
+        0x05ac => "Apple Inc.",
+        0x291a => "Anker",
+        0x050d => "Belkin",
+        0x2084 => "Cable Matters",
+        0x2230 => "Plugable",
+        0x2188 => "CalDigit",
+        0x8087 => "Intel (Thunderbolt)",
+        0x04b4 => "Infineon / Cypress",
+        0x18d1 => "Google",
+        0x17ef => "Lenovo",
+        0x413c => "Dell",
+        0x2b89 => "UGREEN / eMarker",
+        _ => "Unknown USB-IF Vendor",
+    }
+}
+
+/// 精确解码 USB PD 3.1 线缆 eMarker `ID Header VDO` + `Passive/Active Cable VDO 1`。
+pub const fn decode_typec_cable_vdo(id_header_vdo: u32, cable_vdo1: u32) -> TypecCableVdoReport {
+    let vendor_id = (id_header_vdo & 0xFFFF) as u16;
+    let prod_type = (id_header_vdo >> 27) & 0x7;
+    let is_active_cable = prod_type == 4;
+    let modal_operation_alt_mode = ((id_header_vdo >> 26) & 1) != 0;
+
+    let speed_code = cable_vdo1 & 0x7;
+    let (max_speed_gbps_x10, speed_label) = match speed_code {
+        0 => (5, "USB 2.0 Only (480 Mbps)"),
+        1 => (50, "USB 3.2 Gen1 (5 Gbps)"),
+        2 => (200, "USB 3.2 / USB4 Gen2 (10-20 Gbps)"),
+        3 => (400, "USB4 / Thunderbolt 4 Gen3 (40 Gbps)"),
+        4 => (800, "USB4 Gen4 (80 Gbps)"),
+        _ => (0, "Reserved / Unknown speed"),
+    };
+
+    let cur_code = (cable_vdo1 >> 5) & 0x3;
+    let max_current_ma = match cur_code {
+        2 => 5_000,
+        _ => 3_000,
+    };
+
+    let volt_code = (cable_vdo1 >> 9) & 0x3;
+    let (max_voltage_mv, nominal_v) = match volt_code {
+        1 => (30_000, 28),
+        2 => (40_000, 36),
+        3 => (50_000, 48),
+        _ => (20_000, 20),
+    };
+    let epr_capable = volt_code >= 1 || ((cable_vdo1 >> 13) & 1) != 0;
+    let max_power_w = nominal_v * (max_current_ma / 1000);
+    let dp_alt_capable = speed_code >= 1;
+    let thunderbolt_usb4_capable = speed_code >= 3 || (speed_code >= 2 && modal_operation_alt_mode);
+
+    let tier = if speed_code >= 3 {
+        TypecCableTier::Tier4Usb4ThunderboltPro
+    } else if speed_code >= 1 {
+        TypecCableTier::Tier3Usb3DpFullFeature
+    } else if max_current_ma >= 5_000 || epr_capable {
+        TypecCableTier::Tier2Usb2HighPowerEmarker
+    } else {
+        TypecCableTier::Tier1Usb2Spr60w
+    };
+
+    TypecCableVdoReport {
+        id_header_vdo,
+        cable_vdo1,
+        vendor_id,
+        vendor_name: lookup_cable_vendor(vendor_id),
+        is_active_cable,
+        modal_operation_alt_mode,
+        max_speed_gbps_x10,
+        speed_label,
+        max_current_ma,
+        max_voltage_mv,
+        max_power_w,
+        epr_capable,
+        dp_alt_capable,
+        thunderbolt_usb4_capable,
+        tier,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -675,5 +809,28 @@ mod tests {
             target_max_mv: 48_000,
         };
         assert_eq!(evaluate_typec_pd_contract(epr_ok), TypecPdVerdict::PassNegotiatedPd);
+    }
+
+    #[test]
+    fn decodes_apple_240w_usb2_charge_cable_vs_thunderbolt4_pro_cable_vdos() {
+        // Apple 240W Woven Charge Cable: Passive (prod_type=3), VID=0x05ac, speed=0 (USB2), 5A (cur=2), 50V EPR (volt=3)
+        let id_hdr = (3u32 << 27) | 0x05ac;
+        let vdo_240w_usb2 = (3u32 << 9) | (2u32 << 5);
+        let r1 = decode_typec_cable_vdo(id_hdr, vdo_240w_usb2);
+        assert_eq!(r1.vendor_name, "Apple Inc.");
+        assert_eq!(r1.max_power_w, 240);
+        assert!(r1.epr_capable);
+        assert!(!r1.dp_alt_capable);
+        assert_eq!(r1.tier, TypecCableTier::Tier2Usb2HighPowerEmarker);
+
+        // Apple Thunderbolt 4 Pro Cable: Active (prod_type=4), Modal=1, VID=0x05ac, speed=3 (40Gbps), 5A, 50V EPR
+        let id_hdr_tb4 = (4u32 << 27) | (1u32 << 26) | 0x05ac;
+        let vdo_tb4 = (3u32 << 9) | (2u32 << 5) | 3u32;
+        let r2 = decode_typec_cable_vdo(id_hdr_tb4, vdo_tb4);
+        assert!(r2.is_active_cable);
+        assert!(r2.dp_alt_capable);
+        assert!(r2.thunderbolt_usb4_capable);
+        assert_eq!(r2.max_power_w, 240);
+        assert_eq!(r2.tier, TypecCableTier::Tier4Usb4ThunderboltPro);
     }
 }

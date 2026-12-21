@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::json_mini::parse_json;
+use crate::json_mini::{JsonVal, parse_json};
 use crate::self_update::fetch_latest_version_hint;
 use crate::sha256::sha256_hex;
 
@@ -693,6 +693,36 @@ fn handle_client(mut stream: TcpStream, cfg: &UiConfig) {
                 Err(e) => {
                     let body = format!("{{\"ok\":false,\"error\":\"{}\"}}", esc_json(&e));
                     write_http(&mut stream, "500 Internal Server Error", "application/json; charset=utf-8", body.as_bytes());
+                }
+            }
+        }
+        ("GET", "/api/local/adb/devices") => {
+            if !is_authorized_local_api(&req, cfg) {
+                write_http(
+                    &mut stream,
+                    "403 Forbidden",
+                    "application/json; charset=utf-8",
+                    b"{\"ok\":false,\"error\":\"forbidden_missing_or_invalid_session_token_or_origin\"}",
+                );
+                return;
+            }
+            match crate::adb::server_list_devices("127.0.0.1:5037") {
+                Ok(devs) => {
+                    let body = JsonVal::Obj(vec![
+                        ("ok".into(), JsonVal::Bool(true)),
+                        ("schema".into(), JsonVal::Str("simbot-adb/1".into())),
+                        ("device_count".into(), JsonVal::Num(devs.len() as f64)),
+                        (
+                            "devices".into(),
+                            JsonVal::Arr(devs.iter().map(|d| d.to_json()).collect()),
+                        ),
+                    ])
+                    .to_json_string();
+                    write_http(&mut stream, "200 OK", "application/json; charset=utf-8", body.as_bytes());
+                }
+                Err(e) => {
+                    let body = format!("{{\"ok\":false,\"error\":\"{}\"}}", esc_json(&e));
+                    write_http(&mut stream, "200 OK", "application/json; charset=utf-8", body.as_bytes());
                 }
             }
         }

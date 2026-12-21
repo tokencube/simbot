@@ -14,8 +14,9 @@ use std::path::Path;
 use std::process::{self, Command};
 
 use simbot_core::{
-    TypecPdContract, UsbDeviceKind, UsbHardwareFingerprint, UsbPowerVerdict,
-    evaluate_typec_pd_contract, evaluate_usb_power_budget, lookup_usb_fingerprint,
+    TypecCableTier, TypecPdContract, UsbDeviceKind, UsbHardwareFingerprint, UsbPowerVerdict,
+    decode_typec_cable_vdo, evaluate_typec_pd_contract, evaluate_usb_power_budget,
+    lookup_usb_fingerprint,
 };
 
 use crate::json_mini::{JsonVal, parse_json};
@@ -1151,6 +1152,7 @@ pub fn print_usb_help() {
         "Usage:\n\
          \x20 simbot usb [--tree] [--lsusb] [--typec] [--json] [--only-boards]\n\
          \x20 simbot usb --save <before.json> | --diff <before.json>\n\
+         \x20 simbot usb cable [--vdo <id_header_hex>:<cable_vdo1_hex>] [--json]\n\
          \x20 simbot usb typec-check --mv <mV> --ma <mA> [--cable-mv <mV>] [--cable-ma <mA>] [--emarker] [--target-max-mv <mV>]\n\
          \n\
          Read-only cross-platform USB topology tree, lsusb listing, Type-C PD inspection,\n\
@@ -1237,6 +1239,202 @@ fn cmd_typec_check(args: &[String]) {
     }
 }
 
+fn cable_vdo_report_to_json(source: &str, r: simbot_core::TypecCableVdoReport) -> JsonVal {
+    JsonVal::Obj(vec![
+        ("source".into(), JsonVal::Str(source.into())),
+        ("evidence_mode".into(), JsonVal::Str("measured_emarker_vdo".into())),
+        ("id_header_vdo".into(), JsonVal::Str(format!("0x{:08x}", r.id_header_vdo))),
+        ("cable_vdo1".into(), JsonVal::Str(format!("0x{:08x}", r.cable_vdo1))),
+        ("vendor_id".into(), JsonVal::Str(format!("0x{:04x}", r.vendor_id))),
+        ("vendor_name".into(), JsonVal::Str(r.vendor_name.into())),
+        ("active_cable".into(), JsonVal::Bool(r.is_active_cable)),
+        ("modal_alt_mode".into(), JsonVal::Bool(r.modal_operation_alt_mode)),
+        ("speed_label".into(), JsonVal::Str(r.speed_label.into())),
+        ("max_speed_gbps".into(), JsonVal::Num(f64::from(r.max_speed_gbps_x10) / 10.0)),
+        ("max_current_ma".into(), JsonVal::Num(f64::from(r.max_current_ma))),
+        ("max_voltage_mv".into(), JsonVal::Num(f64::from(r.max_voltage_mv))),
+        ("max_power_w".into(), JsonVal::Num(f64::from(r.max_power_w))),
+        ("epr_capable".into(), JsonVal::Bool(r.epr_capable)),
+        ("dp_alt_capable".into(), JsonVal::Bool(r.dp_alt_capable)),
+        ("thunderbolt_usb4_capable".into(), JsonVal::Bool(r.thunderbolt_usb4_capable)),
+        ("tier".into(), JsonVal::Str(r.tier.code().into())),
+        ("summary".into(), JsonVal::Str(r.tier.summary().into())),
+    ])
+}
+
+pub fn read_linux_cable_vdos(typec_root: &Path) -> Vec<JsonVal> {
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(typec_root) else {
+        return out;
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(String::from))
+        .filter(|n| n.ends_with("-cable"))
+        .collect();
+    names.sort();
+    for cname in names {
+        let id_dir = typec_root.join(&cname).join("identity");
+        let id_hdr = parse_hex_u32(&read_trimmed(&id_dir.join("id_header")));
+        let vdo1 = parse_hex_u32(&read_trimmed(&id_dir.join("product_type_vdo1")));
+        if id_hdr != 0 || vdo1 != 0 {
+            let rep = decode_typec_cable_vdo(id_hdr, vdo1);
+            out.push(cable_vdo_report_to_json(&format!("/sys/class/typec/{cname}"), rep));
+        }
+    }
+    out
+}
+
+fn infer_cable_from_live_links(snap: &UsbSnapshot) -> Vec<JsonVal> {
+    let mut links = Vec::new();
+    for dev in snap.flatten_devices() {
+        if !dev.is_hardware_lab_device() {
+            continue;
+        }
+        let tier = if dev.speed.contains("40 Gbps") {
+            TypecCableTier::Tier4Usb4ThunderboltPro
+        } else if dev.speed.contains("10 Gbps") || dev.speed.contains("5 Gbps") || dev.speed.contains("20 Gbps") {
+            TypecCableTier::Tier3Usb3DpFullFeature
+        } else {
+            TypecCableTier::Tier1Usb2Spr60w
+        };
+        links.push(JsonVal::Obj(vec![
+            ("source".into(), JsonVal::Str(format!("active_usb:{:04x}:{:04x} ({})", dev.vid, dev.pid, dev.name))),
+            ("evidence_mode".into(), JsonVal::Str("inferred_from_negotiated_link_speed".into())),
+            ("negotiated_speed".into(), JsonVal::Str(dev.speed.clone())),
+            ("bus_power_used_ma".into(), JsonVal::Num(f64::from(dev.bus_power_used_ma))),
+            ("bus_power_ma".into(), JsonVal::Num(f64::from(dev.bus_power_ma))),
+            ("data_lines_working".into(), JsonVal::Bool(true)),
+            ("min_proven_tier".into(), JsonVal::Str(tier.code().into())),
+            ("note".into(), JsonVal::Str("Active USB enumeration proves data lines work (NOT a 1-RMB charge-only cable). Full 5A/240W EPR/DP/TB4 ceiling requires kernel eMarker VDO (Linux /sys/class/typec) or PD/eMarker reader.".into())),
+        ]));
+    }
+    links
+}
+
+#[cfg(target_os = "macos")]
+fn detect_macos_thunderbolt_links() -> Vec<JsonVal> {
+    let Ok(out) = Command::new("system_profiler")
+        .args(["SPThunderboltDataType", "-json"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let Ok(root) = parse_json(&text) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    if let Some(arr) = root.get("SPThunderboltDataType").and_then(JsonVal::as_arr) {
+        for bus in arr {
+            if let Some(items) = bus.get("_items").and_then(JsonVal::as_arr) {
+                for dev in items {
+                    let name = dev.get("_name").and_then(JsonVal::as_str).unwrap_or("Thunderbolt Device");
+                    let speed = dev
+                        .get("receptacle_1_tag")
+                        .and_then(|r| r.get("current_speed_key"))
+                        .and_then(JsonVal::as_str)
+                        .unwrap_or("active_thunderbolt");
+                    found.push(JsonVal::Obj(vec![
+                        ("source".into(), JsonVal::Str(format!("macos_thunderbolt:{name}"))),
+                        ("evidence_mode".into(), JsonVal::Str("inferred_from_thunderbolt_link".into())),
+                        ("negotiated_speed".into(), JsonVal::Str(speed.into())),
+                        ("min_proven_tier".into(), JsonVal::Str(TypecCableTier::Tier4Usb4ThunderboltPro.code().into())),
+                        ("thunderbolt_usb4_capable".into(), JsonVal::Bool(true)),
+                    ]));
+                }
+            }
+        }
+    }
+    found
+}
+
+fn cmd_usb_cable(args: &[String]) {
+    let want_json = args.iter().any(|a| a == "--json");
+    if let Some(vdo_arg) = args.windows(2).find(|w| w[0] == "--vdo").map(|w| w[1].as_str()) {
+        let Some((hdr_s, vdo1_s)) = vdo_arg.split_once(':') else {
+            eprintln!("{{\"ok\":false,\"error\":\"invalid_vdo_format_expected_id_header:cable_vdo1\"}}");
+            process::exit(2);
+        };
+        let id_hdr = parse_hex_u32(hdr_s);
+        let vdo1 = parse_hex_u32(vdo1_s);
+        let rep = decode_typec_cable_vdo(id_hdr, vdo1);
+        let card = cable_vdo_report_to_json("cli_vdo_input", rep);
+        if want_json {
+            let out = JsonVal::Obj(vec![
+                ("ok".into(), JsonVal::Bool(true)),
+                ("schema".into(), JsonVal::Str("simbot-cable/1".into())),
+                ("cable".into(), card),
+            ]);
+            println!("{}", out.to_json_string());
+        } else {
+            println!("simbot usb cable (USB PD 3.1 eMarker VDO Report)");
+            println!("  Vendor     : {} (0x{:04x})", rep.vendor_name, rep.vendor_id);
+            println!("  Type       : {}", if rep.is_active_cable { "Active Cable" } else { "Passive Cable" });
+            println!("  Speed      : {}", rep.speed_label);
+            println!("  Power      : {} W ({} V / {} A){}", rep.max_power_w, rep.max_voltage_mv / 1000, rep.max_current_ma / 1000, if rep.epr_capable { " [EPR]" } else { " [SPR]" });
+            println!("  DP Alt     : {}   Thunderbolt/USB4 : {}", rep.dp_alt_capable, rep.thunderbolt_usb4_capable);
+            println!("  Tier       : {}", rep.tier.code());
+            println!("  Verdict    : {}", rep.tier.summary());
+        }
+        return;
+    }
+
+    let snap = match collect_host_usb_snapshot() {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{{\"ok\":false,\"error\":\"{}\"}}", e.replace('"', "'"));
+            process::exit(1);
+        }
+    };
+    let mut cables = Vec::new();
+    #[cfg(target_os = "linux")]
+    {
+        cables.extend(read_linux_cable_vdos(Path::new("/sys/class/typec")));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        cables.extend(detect_macos_thunderbolt_links());
+    }
+    cables.extend(infer_cable_from_live_links(&snap));
+
+    let j = JsonVal::Obj(vec![
+        ("ok".into(), JsonVal::Bool(true)),
+        ("schema".into(), JsonVal::Str("simbot-cable/1".into())),
+        ("host_os".into(), JsonVal::Str(snap.host_os.clone())),
+        ("detected_count".into(), JsonVal::Num(cables.len() as f64)),
+        ("cables".into(), JsonVal::Arr(cables.clone())),
+        (
+            "honest_limit".into(),
+            JsonVal::Str(
+                "Host OS alone cannot read an unplugged cable's eMarker. Linux /sys/class/typec exposes raw VDOs when a PD partner is attached; on macOS/Windows, link speed proves data continuity (not charge-only), while full 240W/eMarker verification uses --vdo from a PD sniffer or Linux UCSI host.".into(),
+            ),
+        ),
+        ("physical_acceptance".into(), JsonVal::Str("not_evaluated".into())),
+    ]);
+    if want_json {
+        println!("{}", j.to_json_string());
+    } else {
+        println!("simbot usb cable ({}) · {} active cable/link observation(s)", snap.host_os, cables.len());
+        for c in &cables {
+            let src = c.get("source").and_then(JsonVal::as_str).unwrap_or("");
+            let mode = c.get("evidence_mode").and_then(JsonVal::as_str).unwrap_or("");
+            let tier = c
+                .get("tier")
+                .or_else(|| c.get("min_proven_tier"))
+                .and_then(JsonVal::as_str)
+                .unwrap_or("unknown");
+            let spd = c
+                .get("speed_label")
+                .or_else(|| c.get("negotiated_speed"))
+                .and_then(JsonVal::as_str)
+                .unwrap_or("n/a");
+            println!("  - {src}\n      mode={mode}  speed={spd}  tier={tier}");
+        }
+        println!("\nTip: decode any raw eMarker VDO directly with `simbot usb cable --vdo <id_header>:<cable_vdo1>`.");
+    }
+}
+
 pub fn cmd_usb(args: &[String]) {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print_usb_help();
@@ -1244,6 +1442,10 @@ pub fn cmd_usb(args: &[String]) {
     }
     if args.first().map(String::as_str) == Some("typec-check") {
         cmd_typec_check(&args[1..]);
+        return;
+    }
+    if args.first().map(String::as_str) == Some("cable") {
+        cmd_usb_cable(&args[1..]);
         return;
     }
 
@@ -1483,6 +1685,8 @@ mod tests {
         fs::write(typec_dir.join("port0/port_type"), "dual\n").unwrap();
         fs::write(typec_dir.join("port0/usb_power_delivery_revision"), "3.1\n").unwrap();
         fs::write(typec_dir.join("port0-partner/supports_usb_power_delivery"), "yes\n").unwrap();
+        fs::write(typec_dir.join("port0-cable/identity/id_header"), "0x240005ac\n").unwrap();
+        fs::write(typec_dir.join("port0-cable/identity/product_type_vdo1"), "0x00000643\n").unwrap();
         fs::write(psy_dir.join("ucsi-source-psy-0/voltage_now"), "20000000\n").unwrap();
         fs::write(psy_dir.join("ucsi-source-psy-0/current_now"), "3000000\n").unwrap();
 
@@ -1503,6 +1707,13 @@ mod tests {
         assert_eq!(ports[0].voltage_mv, Some(20_000));
         assert_eq!(ports[0].current_ma, Some(3_000));
         assert_eq!(ports[0].power_mw, Some(60_000));
+
+        let vdos = read_linux_cable_vdos(&typec_dir);
+        assert_eq!(vdos.len(), 1);
+        assert_eq!(
+            vdos[0].get("tier").and_then(JsonVal::as_str),
+            Some("TIER_4_USB4_THUNDERBOLT_PRO")
+        );
 
         let _ = fs::remove_dir_all(&tmp);
     }

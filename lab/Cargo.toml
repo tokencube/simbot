@@ -1,0 +1,15 @@
+[package]
+name = "simbot-lab"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "Full-lab pure-Rust Simbot binary extending zero-dep simbot with native nusb (USB/ADB/Type-C) and probe-rs (ST-Link/J-Link/CMSIS-DAP/ESP-JTAG/SWD/JTAG/RTT)."
+
+[workspace]
+
+[dependencies]
+simbot-core = { path = "../crates/simbot-core" }
+simbot = { path = "../crates/simbot" }
+nusb = "0.1"
+probe-rs = "0.27"

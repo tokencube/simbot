@@ -265,3 +265,83 @@ fn usb_typec_check_and_help_follow_exit_code_and_json_contract() {
     let j2 = parse_json(&String::from_utf8_lossy(&epr_ok.stdout)).expect("valid json");
     assert_eq!(j2.get("verdict").and_then(JsonVal::as_str), Some("PASS_TYPEC_PD_NEGOTIATED"));
 }
+
+#[test]
+fn adb_safety_veto_and_probe_tim1_register_decode_contract() {
+    // 1. Mutating ADB shell command without --allow-write must veto with exit 1 BEFORE opening any socket!
+    let veto = Command::new(bin())
+        .args(["adb", "shell", "--", "rm -rf /tmp/simbot_never"])
+        .output()
+        .unwrap();
+    assert_eq!(veto.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&veto.stderr).contains("VETO_ADB_WRITE_REQUIRES_FLAG"),
+        "{}",
+        String::from_utf8_lossy(&veto.stderr)
+    );
+
+    // 2. STM32 TIM1 BDTR/CCER offline silicon audit: BKE=1 + DTG=54 @ 72MHz = 750 ns -> PASS
+    let ok = Command::new(bin())
+        .args([
+            "probe", "inspect-tim1", "--chip", "stm32f103c8",
+            "--timclk-mhz", "72", "--min-deadband-ns", "500",
+            "--bdtr", "0x1036", "--ccer", "0x0DDD",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(ok.status.code(), Some(0));
+    let oj = parse_json(&String::from_utf8_lossy(&ok.stdout)).expect("valid json");
+    assert_eq!(oj.get("verdict").and_then(JsonVal::as_str), Some("PASS_STM32_TIM1_INTERLOCK_SAFE"));
+    assert_eq!(oj.get("hw_deadtime_ns").and_then(JsonVal::as_f64), Some(750.0));
+
+    // 3. Missing BKE (0x0036) -> VETO_HARDWARE_BRAKE_DISABLED (exit 1)
+    let bad_bke = Command::new(bin())
+        .args([
+            "probe", "inspect-tim1", "--chip", "stm32f103c8",
+            "--timclk-mhz", "72", "--min-deadband-ns", "500",
+            "--bdtr", "0x0036", "--ccer", "0x0DDD",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(bad_bke.status.code(), Some(1));
+    let bj = parse_json(&String::from_utf8_lossy(&bad_bke.stdout)).expect("valid json");
+    assert_eq!(bj.get("verdict").and_then(JsonVal::as_str), Some("VETO_HARDWARE_BRAKE_DISABLED"));
+
+    // 4. USB Type-C eMarker cable VDO decoding (Apple 240W USB2 woven vs Apple Thunderbolt 4 Pro 40Gbps 240W)
+    let apple_240w = Command::new(bin())
+        .args(["usb", "cable", "--vdo", "0x180005ac:0x00000640", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(apple_240w.status.code(), Some(0));
+    let c1 = parse_json(&String::from_utf8_lossy(&apple_240w.stdout)).expect("valid cable json");
+    let cab1 = c1.get("cable").unwrap();
+    assert_eq!(cab1.get("vendor_name").and_then(JsonVal::as_str), Some("Apple Inc."));
+    assert_eq!(cab1.get("max_power_w").and_then(JsonVal::as_f64), Some(240.0));
+    assert_eq!(cab1.get("tier").and_then(JsonVal::as_str), Some("TIER_2_USB2_100W_240W_EMARKER"));
+
+    let apple_tb4 = Command::new(bin())
+        .args(["usb", "cable", "--vdo", "0x240005ac:0x00000643", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(apple_tb4.status.code(), Some(0));
+    let c2 = parse_json(&String::from_utf8_lossy(&apple_tb4.stdout)).expect("valid tb4 json");
+    let cab2 = c2.get("cable").unwrap();
+    assert_eq!(cab2.get("tier").and_then(JsonVal::as_str), Some("TIER_4_USB4_THUNDERBOLT_PRO"));
+    assert_eq!(cab2.get("thunderbolt_usb4_capable").and_then(JsonVal::as_bool), Some(true));
+
+    // 5. Mesh zero-trust bind guard + Token IO envelope contract
+    let bind_ok = Command::new(bin()).args(["mesh", "check-bind", "100.88.1.2:5555"]).output().unwrap();
+    assert_eq!(bind_ok.status.code(), Some(0));
+    let bind_bad = Command::new(bin()).args(["mesh", "check-bind", "0.0.0.0:5555"]).output().unwrap();
+    assert_eq!(bind_bad.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bind_bad.stdout).contains("VETO_PUBLIC_BIND_FORBIDDEN"));
+
+    let env_ok = Command::new(bin())
+        .args(["token", "envelope", "--from", "agy", "--to", "codex", "--mode", "readonly", "--task", "audit shan io"])
+        .output()
+        .unwrap();
+    assert_eq!(env_ok.status.code(), Some(0));
+    let ej = parse_json(&String::from_utf8_lossy(&env_ok.stdout)).expect("valid envelope json");
+    assert_eq!(ej.get("schema").and_then(JsonVal::as_str), Some("simbot-token-io/1"));
+    assert_eq!(ej.get("allow_physical_actuation").and_then(JsonVal::as_bool), Some(false));
+}

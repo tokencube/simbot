@@ -8,7 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
-use crate::{mcap, net, pin_check, pwm, rl_env, self_update, trust, twin, ui, usb};
+use crate::{adb, mcap, mesh_token, net, pin_check, probe, pwm, rl_env, self_update, trust, twin, ui, usb};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -54,6 +54,26 @@ pub const COMMANDS: &[Cmd] = &[
         name: "usb",
         usage: "simbot usb [--tree|--lsusb|--typec|--json|--only-boards|--diff FILE] | typec-check",
         summary: "Zero-dep USB topology tree, lsusb listing, Type-C PD & power-budget safety audit",
+    },
+    Cmd {
+        name: "adb",
+        usage: "simbot adb devices|ping|inspect|shell|pull [--server HOST:5037 | --tcp HOST:5555]",
+        summary: "Pure-Rust ADB client (USB/LAN/tunnel :5037 + Direct TCP :5555) with read-only safety gate",
+    },
+    Cmd {
+        name: "probe",
+        usage: "simbot probe scan|gdb-ping|read-mem|inspect-tim1 [--gdb HOST:3333]",
+        summary: "Debug probe scanner (ST-Link/J-Link/CMSIS-DAP/ESP-JTAG) + GDB RSP & STM32 TIM1 register audit",
+    },
+    Cmd {
+        name: "mesh",
+        usage: "simbot mesh status [--json] | check-bind <host[:port]>",
+        summary: "Zero-trust Tailscale / WireGuard / VPN mesh health audit and hardware-port bind guard",
+    },
+    Cmd {
+        name: "token",
+        usage: "simbot token status [--json] | envelope --from A --to B --mode readonly|worktree --task TEXT",
+        summary: "Token IO L4 orchestrator for codex/agy/claude/dsh/lean engines and signed handoff envelopes",
     },
     Cmd {
         name: "ui",
@@ -178,6 +198,10 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
             Some("twin-drift") => twin::print_twin_help(),
             Some("ui") => ui::print_ui_help(),
             Some("usb") => usb::print_usb_help(),
+            Some("adb") => adb::print_adb_help(),
+            Some("probe") => probe::print_probe_help(),
+            Some("mesh") => mesh_token::print_mesh_help(),
+            Some("token") => mesh_token::print_token_help(),
             Some("self") => self_update::print_self_help(),
             Some("doctor") => net::print_doctor_help(),
             _ => print!("{}", render_ai_help(extra)),
@@ -199,6 +223,10 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
         "twin-drift" => twin::cmd_twin_drift(rest),
         "ui" => ui::cmd_ui(rest),
         "usb" => usb::cmd_usb(rest),
+        "adb" => adb::cmd_adb(rest),
+        "probe" => probe::cmd_probe(rest),
+        "mesh" => mesh_token::cmd_mesh(rest),
+        "token" => mesh_token::cmd_token(rest),
         "self" => self_update::cmd_self(rest),
         "trust" => trust::cmd_trust(rest),
         "doctor" => net::cmd_doctor(rest),
