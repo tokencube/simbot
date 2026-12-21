@@ -24,5 +24,6 @@ pub mod trust;
 pub mod twin;
 #[doc(hidden)]
 pub mod ui;
+pub mod usb;
 
 pub use commands::{COMMANDS, Cmd, dispatch, render_ai_help, render_commands_json};

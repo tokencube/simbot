@@ -236,3 +236,32 @@ fn rl_env_benchmark_and_step_verifiers_return_deterministic_rewards() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn usb_typec_check_and_help_follow_exit_code_and_json_contract() {
+    let ok5v = Command::new(bin())
+        .args(["usb", "typec-check", "--mv", "5000", "--ma", "1500", "--target-max-mv", "5500"])
+        .output()
+        .unwrap();
+    assert_eq!(ok5v.status.code(), Some(0));
+    let j0 = parse_json(&String::from_utf8_lossy(&ok5v.stdout)).expect("valid json");
+    assert_eq!(j0.get("verdict").and_then(JsonVal::as_str), Some("PASS_TYPEC_COLD_SAFE_5V"));
+
+    // 28V EPR without eMarker must veto with exit 1
+    let no_em = Command::new(bin())
+        .args(["usb", "typec-check", "--mv", "28000", "--ma", "3000", "--cable-mv", "48000", "--cable-ma", "5000", "--target-max-mv", "48000"])
+        .output()
+        .unwrap();
+    assert_eq!(no_em.status.code(), Some(1));
+    let j1 = parse_json(&String::from_utf8_lossy(&no_em.stdout)).expect("valid json");
+    assert_eq!(j1.get("verdict").and_then(JsonVal::as_str), Some("VETO_TYPEC_MISSING_EMARKER"));
+
+    // 48V 5A EPR with eMarker passes when cable & target support 48V 5A
+    let epr_ok = Command::new(bin())
+        .args(["usb", "typec-check", "--mv", "48000", "--ma", "5000", "--cable-mv", "48000", "--cable-ma", "5000", "--emarker", "--target-max-mv", "48000"])
+        .output()
+        .unwrap();
+    assert_eq!(epr_ok.status.code(), Some(0));
+    let j2 = parse_json(&String::from_utf8_lossy(&epr_ok.stdout)).expect("valid json");
+    assert_eq!(j2.get("verdict").and_then(JsonVal::as_str), Some("PASS_TYPEC_PD_NEGOTIATED"));
+}

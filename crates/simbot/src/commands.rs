@@ -8,7 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
-use crate::{mcap, net, pin_check, pwm, rl_env, self_update, trust, twin, ui};
+use crate::{mcap, net, pin_check, pwm, rl_env, self_update, trust, twin, ui, usb};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -49,6 +49,11 @@ pub const COMMANDS: &[Cmd] = &[
         name: "twin-drift",
         usage: "simbot twin-drift <rows.json|->",
         summary: "Compare device observations with twin expectations (matched / drift / unknown / stale)",
+    },
+    Cmd {
+        name: "usb",
+        usage: "simbot usb [--tree|--lsusb|--typec|--json|--only-boards|--diff FILE] | typec-check",
+        summary: "Zero-dep USB topology tree, lsusb listing, Type-C PD & power-budget safety audit",
     },
     Cmd {
         name: "ui",
@@ -172,6 +177,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
             Some("rl-env") => rl_env::print_rl_env_help(),
             Some("twin-drift") => twin::print_twin_help(),
             Some("ui") => ui::print_ui_help(),
+            Some("usb") => usb::print_usb_help(),
             Some("self") => self_update::print_self_help(),
             Some("doctor") => net::print_doctor_help(),
             _ => print!("{}", render_ai_help(extra)),
@@ -192,6 +198,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
         "vd-verify" => cmd_vd_verify(rest),
         "twin-drift" => twin::cmd_twin_drift(rest),
         "ui" => ui::cmd_ui(rest),
+        "usb" => usb::cmd_usb(rest),
         "self" => self_update::cmd_self(rest),
         "trust" => trust::cmd_trust(rest),
         "doctor" => net::cmd_doctor(rest),

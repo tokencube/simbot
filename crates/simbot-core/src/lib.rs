@@ -21,6 +21,7 @@ mod rl_env;
 mod shan_io;
 mod trust_vault;
 mod twin;
+mod usb_atlas;
 mod vd_v1;
 
 pub use c5_rpc::{
@@ -72,6 +73,11 @@ pub use trust_vault::{
     evaluate_decrypt_gate, evaluate_dual_trust_gate, evaluate_upload_gate, parse_agent_kind,
 };
 pub use twin::{Band, DriftState, Observation, TWIN_MAX_FUTURE_SKEW_MS, compare_drift};
+pub use usb_atlas::{
+    TypecPdContract, TypecPdVerdict, USB_FINGERPRINTS, UsbDeviceKind, UsbHardwareFingerprint,
+    UsbPowerVerdict, evaluate_typec_pd_contract, evaluate_usb_power_budget,
+    lookup_usb_fingerprint,
+};
 pub use vd_v1::{
     VD_V1_MAGIC, VD_V1_VERSION, VdV1Error, VdV1Sketch, crc8_atm, decode_vd_v1_sketch,
     encode_vd_v1_sketch, parse_hex_into,

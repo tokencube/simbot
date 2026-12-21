@@ -675,6 +675,27 @@ fn handle_client(mut stream: TcpStream, cfg: &UiConfig) {
             let body = format!("{{\"ok\":true,\"ports\":[{arr}]}}");
             write_http(&mut stream, "200 OK", "application/json; charset=utf-8", body.as_bytes());
         }
+        ("GET", "/api/local/usb/tree") => {
+            if !is_authorized_local_api(&req, cfg) {
+                write_http(
+                    &mut stream,
+                    "403 Forbidden",
+                    "application/json; charset=utf-8",
+                    b"{\"ok\":false,\"error\":\"forbidden_missing_or_invalid_session_token_or_origin\"}",
+                );
+                return;
+            }
+            match crate::usb::collect_host_usb_snapshot() {
+                Ok(snap) => {
+                    let body = snap.to_json().to_json_string();
+                    write_http(&mut stream, "200 OK", "application/json; charset=utf-8", body.as_bytes());
+                }
+                Err(e) => {
+                    let body = format!("{{\"ok\":false,\"error\":\"{}\"}}", esc_json(&e));
+                    write_http(&mut stream, "500 Internal Server Error", "application/json; charset=utf-8", body.as_bytes());
+                }
+            }
+        }
         ("POST", "/api/local/serial/rpc") => {
             if !is_authorized_local_api(&req, cfg) {
                 write_http(
