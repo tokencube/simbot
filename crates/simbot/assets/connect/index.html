@@ -1033,9 +1033,45 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     el.textContent = msg;
   }
 
+  // Canonical board alias map so agent manifests (e.g. xiao-esp32-c5) resolve identically to CLI
+  const BOARD_ALIASES = {
+    'xiao-esp32-c5': 'xiao-esp32c5',
+    'xiao_esp32c5': 'xiao-esp32c5',
+    'xiao-esp32-s3': 'xiao-esp32s3',
+    'xiao_esp32s3': 'xiao-esp32s3',
+    'uno-r3': 'arduino-uno-r3',
+    'pico': 'rp2040-pico',
+    'pico-2': 'rp2350-pico2',
+    'pi-4b': 'rpi-4b',
+    'hd-rk3506-evb-v1.1': 'hd-rk3506-evb',
+    'rk3506-evb': 'hd-rk3506-evb',
+    'nrf54l15': 'nrf54l15-dk'
+  };
+  function resolveBoardSlug(raw) {
+    if (!raw) return null;
+    const key = String(raw).trim().toLowerCase();
+    if (BOARDS[key]) return key;
+    const mapped = BOARD_ALIASES[key];
+    return (mapped && BOARDS[mapped]) ? mapped : null;
+  }
+
   // Pure JS mirror of simbot-core::pin_check::evaluate_board_wiring
   function evaluateWiring(boardSlug, wires, powerStage = false) {
-    const b = BOARDS[boardSlug] || curBoard();
+    const resolved = boardSlug ? resolveBoardSlug(boardSlug) : state.boardSlug;
+    if (boardSlug && !resolved) {
+      return {
+        ok: false,
+        board: String(boardSlug),
+        verdict: 'VETO_UNKNOWN_BOARD',
+        wire_count: Array.isArray(wires) ? wires.length : 0,
+        overvoltage_count: 0,
+        has_bridge_pwm: false,
+        has_bkin: false,
+        first_violation: { index: 0, verdict: 'VETO_UNKNOWN_BOARD', pin: '', signal: '', voltage_mv: 0, pin_max_mv: null },
+        rows: []
+      };
+    }
+    const b = BOARDS[resolved] || curBoard();
     let unknown = 0, dup = 0, ov = 0, cap = 0, strap = 0;
     let hasBridgePwm = false, hasBkin = false;
     let firstViolation = null;
@@ -1562,7 +1598,9 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   }
 
   function selectBoard(slug, keepWires) {
-    if (!BOARDS[slug]) return null;
+    const canonical = resolveBoardSlug(slug);
+    if (!canonical || !BOARDS[canonical]) return null;
+    slug = canonical;
     state.boardSlug = slug;
     const b = curBoard();
     state.selectedPin = b.pins[0].name;

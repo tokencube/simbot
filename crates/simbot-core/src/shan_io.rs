@@ -1,26 +1,32 @@
 //! `#![no_std]` Shan IO (善 IO) Unified `I -> Compiler/Safety Gate -> O` Kernel.
 //!
-//! - `I` (Input): Heterogeneous physical sensors and multi-sensor fusion health
-//!   (calibration, freshness, monotonic alignment, redundancy divergence).
+//! - `I` (Input — Generalized Sensors & Multi-Sensor Fusion):
+//!   - L0 Physical Silicon Sensors (IMU, encoders, shunts, pressure, LiDAR, scope traces)
+//!   - L1 Executable Code & Netlist Sensors (firmware pin maps, KiCad netlists, BOM/CPL, `wiring.toml`)
+//!   - L2 Spec, Datasheet & Regulatory Sensors (vendor electrical tables, `hardware.md`, safety clauses)
+//!
+//! Cross-modal disagreement between docs, code, and silicon is treated as sensor-fusion divergence.
 //! - `O` (Output): Irreversible physical actuators — electric motors (FOC/BLDC/stepper)
 //!   and fluid-power actuators (hydraulics / pneumatics).
 //!
-//! Single-veto rule: missing, stale, or divergent sensor fusion NEVER averages out
-//! and always vetoes physical actuation. Software checks never replace physical bench
-//! sign-off (`physical_acceptance: not_evaluated`).
+//! Single-veto rule: missing required channels, stale readings, or cross-modal divergence
+//! NEVER average out and always veto physical actuation. Software checks never replace
+//! physical bench sign-off (`physical_acceptance: not_evaluated`).
 
 #![forbid(unsafe_code)]
 
-/// Input (`I`) sensor & multi-sensor fusion health summary.
+/// Input (`I`) generalized sensor & multi-sensor fusion health summary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InputFusionState {
-    /// Number of active physical sensors contributing to the state estimate.
+    /// Minimum number of independent sensor channels required by the task/spec.
+    pub required_sensor_count: u8,
+    /// Number of active physical/abstract sensors actually observed.
     pub sensor_count: u8,
     /// Number of sensors whose latest sample exceeded freshness budget.
     pub stale_count: u8,
-    /// Number of redundant sensor pairs diverging beyond physical tolerance.
+    /// Number of redundant sensor pairs (or doc/code/silicon modalities) diverging beyond tolerance.
     pub divergent_count: u8,
-    /// True only when all contributing sensors carry valid calibration provenance.
+    /// True only when all contributing sensors carry valid calibration/spec provenance.
     pub all_calibrated: bool,
     /// Age of the controlling command in milliseconds (must stay within deadline).
     pub cmd_age_ms: u32,
@@ -61,6 +67,7 @@ pub enum ActuatorSpec {
 pub enum ShanIoVerdict {
     PassShanIoSafe,
     HoldNoSensors,
+    VetoInputMissingRequired,
     VetoInputUncalibrated,
     VetoInputStale,
     VetoFusionDivergence,
@@ -79,6 +86,7 @@ impl ShanIoVerdict {
         match self {
             Self::PassShanIoSafe => "PASS_SHAN_IO_SAFE",
             Self::HoldNoSensors => "HOLD_NO_SENSORS",
+            Self::VetoInputMissingRequired => "VETO_INPUT_MISSING_REQUIRED",
             Self::VetoInputUncalibrated => "VETO_INPUT_UNCALIBRATED",
             Self::VetoInputStale => "VETO_INPUT_STALE",
             Self::VetoFusionDivergence => "VETO_FUSION_DIVERGENCE",
@@ -103,9 +111,12 @@ pub const fn evaluate_shan_io_gate(
     input: InputFusionState,
     actuator: ActuatorSpec,
 ) -> ShanIoVerdict {
-    // 1. Input (I) sensor & fusion integrity checks (fail-closed)
+    // 1. Input (I) generalized sensor & fusion integrity checks (fail-closed)
     if input.sensor_count == 0 {
         return ShanIoVerdict::HoldNoSensors;
+    }
+    if input.sensor_count < input.required_sensor_count {
+        return ShanIoVerdict::VetoInputMissingRequired;
     }
     if !input.all_calibrated {
         return ShanIoVerdict::VetoInputUncalibrated;
@@ -178,6 +189,7 @@ mod tests {
 
     fn healthy_input() -> InputFusionState {
         InputFusionState {
+            required_sensor_count: 3,
             sensor_count: 3,
             stale_count: 0,
             divergent_count: 0,
@@ -188,7 +200,7 @@ mod tests {
     }
 
     #[test]
-    fn sensor_fusion_divergence_and_stale_veto_actuation() {
+    fn sensor_fusion_divergence_missing_required_and_stale_veto_actuation() {
         let motor = ActuatorSpec::ElectricMotor {
             bus_mv: 36_000,
             max_bus_mv: 48_000,
@@ -201,6 +213,12 @@ mod tests {
             neutral_at_boot: true,
         };
         assert_eq!(evaluate_shan_io_gate(healthy_input(), motor), ShanIoVerdict::PassShanIoSafe);
+
+        // Regression guard (from codex 84f10b8 audit): 2 required channels but only 1 observed must veto
+        let mut dropped = healthy_input();
+        dropped.required_sensor_count = 2;
+        dropped.sensor_count = 1;
+        assert_eq!(evaluate_shan_io_gate(dropped, motor), ShanIoVerdict::VetoInputMissingRequired);
 
         let mut div = healthy_input();
         div.divergent_count = 1;

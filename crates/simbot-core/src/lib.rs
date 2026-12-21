@@ -62,7 +62,8 @@ pub use pio_probe::{
     analyze_pio_gate_capture, decide_probe_facts, synthesize_single_phase_capture,
 };
 pub use rl_env::{
-    RL_TASKS, RlDomain, RlPairResult, RlTaskSpec, evaluate_builtin_rl_pair, lookup_rl_task,
+    RL_TASKS, RlDomain, RlPairResult, RlTaskSpec, check_wiring_task_requirement,
+    evaluate_builtin_rl_pair, lookup_rl_task,
 };
 pub use shan_io::{ActuatorSpec, InputFusionState, ShanIoVerdict, evaluate_shan_io_gate};
 pub use trust_vault::{

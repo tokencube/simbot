@@ -10,7 +10,8 @@ use std::fs;
 use std::process;
 
 use simbot_core::{
-    RL_TASKS, RlDomain, evaluate_builtin_rl_pair, lookup_rl_task,
+    RL_TASKS, RlDomain, WireDecl, check_wiring_task_requirement, evaluate_builtin_rl_pair,
+    lookup_rl_task,
 };
 
 use crate::json_mini::JsonVal;
@@ -148,7 +149,15 @@ fn cmd_step_wiring(task_id: &str, wiring_path: &str) {
         fail_input(&format!("unknown_rl_task:{task_id}"));
     };
     if task.domain != RlDomain::PinWiring {
-        fail_input(&format!("task_requires_pwm_vcd_not_wiring:{task_id}"));
+        match task.domain {
+            RlDomain::GateDrivePwm => fail_input(&format!(
+                "task_requires_pwm_vcd_use_pwm_check_or_benchmark:{task_id}"
+            )),
+            RlDomain::SensorFusionInput | RlDomain::ActuatorOutput => fail_input(&format!(
+                "task_is_builtin_shan_io_benchmark_only:{task_id}"
+            )),
+            RlDomain::PinWiring => {}
+        }
     }
     let meta = fs::metadata(wiring_path)
         .unwrap_or_else(|e| fail_input(&format!("read_failed:{wiring_path}:{e}")));
@@ -162,13 +171,29 @@ fn cmd_step_wiring(task_id: &str, wiring_path: &str) {
 
     let board_matches = spec.board == task.board;
     let report = check_wiring(&spec);
-    let passed = board_matches && report.verdict.is_pass();
-    let reward = if passed { 1.0 } else { 0.0 };
-    let verdict = if !board_matches {
-        "VETO_WRONG_TARGET_BOARD"
+    let decls: Vec<WireDecl<'_>> = spec
+        .wires
+        .iter()
+        .map(|w| WireDecl {
+            signal: &w.signal,
+            pin: &w.pin,
+            role: w.role,
+            voltage_mv: w.voltage_mv,
+            pulls_at_boot: w.pulls_at_boot,
+        })
+        .collect();
+    let req_check = check_wiring_task_requirement(task.id, spec.power_stage, &decls);
+
+    let (passed, verdict, missing_req) = if !board_matches {
+        (false, "VETO_WRONG_TARGET_BOARD", None)
+    } else if !report.verdict.is_pass() {
+        (false, report.verdict.code(), None)
+    } else if let Err(req_err) = req_check {
+        (false, "VETO_TASK_REQUIREMENT_UNMET", Some(req_err))
     } else {
-        report.verdict.code()
+        (true, report.verdict.code(), None)
     };
+    let reward = if passed { 1.0 } else { 0.0 };
 
     let j = JsonVal::Obj(vec![
         ("ok".into(), JsonVal::Bool(passed)),
@@ -176,7 +201,12 @@ fn cmd_step_wiring(task_id: &str, wiring_path: &str) {
         ("task_id".into(), JsonVal::Str(task.id.into())),
         ("expected_board".into(), JsonVal::Str(task.board.slug().into())),
         ("submitted_board".into(), JsonVal::Str(spec.board.slug().into())),
+        ("pin_verdict".into(), JsonVal::Str(report.verdict.code().into())),
         ("verdict".into(), JsonVal::Str(verdict.into())),
+        (
+            "task_requirement_error".into(),
+            missing_req.map(|s| JsonVal::Str(s.into())).unwrap_or(JsonVal::Null),
+        ),
         ("reward".into(), JsonVal::Num(reward)),
         ("done".into(), JsonVal::Bool(true)),
         ("action_sha256".into(), JsonVal::Str(sha256_hex(&raw))),

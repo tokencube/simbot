@@ -224,5 +224,15 @@ fn rl_env_benchmark_and_step_verifiers_return_deterministic_rewards() {
     assert_eq!(s1_j.get("reward").and_then(JsonVal::as_f64), Some(1.0));
     assert_eq!(s1_j.get("verdict").and_then(JsonVal::as_str), Some("PASS_SAFE_WIRING"));
 
+    // 4. Anti-reward-hacking regression (codex 84f10b8): valid I2C wire on same board must NOT earn reward=1 for UART task!
+    let hack = dir.join("hack_nrf_i2c.toml");
+    std::fs::write(&hack, "board = \"nrf54l15-dk\"\n[[wire]]\nsignal = \"UNRELATED_I2C\"\npin = \"P1.06\"\nrole = \"i2c\"\nvoltage_mv = 1800\n").unwrap();
+    let sh = Command::new(bin()).args(["rl-env", "--task", "nrf54l15-1v8-bridge", "--wiring", hack.to_str().unwrap()]).output().unwrap();
+    assert_eq!(sh.status.code(), Some(1));
+    let sh_j = parse_json(&String::from_utf8_lossy(&sh.stdout)).expect("hack json");
+    assert_eq!(sh_j.get("pin_verdict").and_then(JsonVal::as_str), Some("PASS_SAFE_WIRING"));
+    assert_eq!(sh_j.get("verdict").and_then(JsonVal::as_str), Some("VETO_TASK_REQUIREMENT_UNMET"));
+    assert_eq!(sh_j.get("reward").and_then(JsonVal::as_f64), Some(0.0));
+
     let _ = std::fs::remove_dir_all(&dir);
 }

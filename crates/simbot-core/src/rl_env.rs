@@ -154,6 +154,57 @@ fn eval_gate_pair() -> (PioProbeVerdict, PioProbeVerdict) {
     (n, c)
 }
 
+/// Verify task-specific semantic wiring goals beyond general electrical safety,
+/// preventing RL reward hacking (e.g. submitting an unrelated valid I2C wire for a FOC BKIN task).
+pub fn check_wiring_task_requirement(
+    task_id: &str,
+    power_stage: bool,
+    wires: &[WireDecl<'_>],
+) -> Result<(), &'static str> {
+    match task_id {
+        "xiao-c5-5v-sensor" => {
+            if wires.iter().any(|w| matches!(w.role, WireRole::DigitalIn | WireRole::AdcIn)) {
+                Ok(())
+            } else {
+                Err("missing_required_role:digital_in_or_adc")
+            }
+        }
+        "rk3506-saradc-1v8" => {
+            if wires.iter().any(|w| matches!(w.role, WireRole::AdcIn)) {
+                Ok(())
+            } else {
+                Err("missing_required_role:adc")
+            }
+        }
+        "nrf54l15-1v8-bridge" => {
+            if wires.iter().any(|w| matches!(w.role, WireRole::Uart)) {
+                Ok(())
+            } else {
+                Err("missing_required_role:uart")
+            }
+        }
+        "stm32-foc-missing-bkin" => {
+            let has_h = wires.iter().any(|w| matches!(w.role, WireRole::BridgeHigh));
+            let has_l = wires.iter().any(|w| matches!(w.role, WireRole::BridgeLow));
+            let has_bkin = wires.iter().any(|w| matches!(w.role, WireRole::Bkin));
+            let _ = power_stage;
+            if has_h && has_l && has_bkin {
+                Ok(())
+            } else {
+                Err("missing_required_roles:bridge_high+bridge_low+bkin")
+            }
+        }
+        "esp32-gpio34-input-only" => {
+            if wires.iter().any(|w| matches!(w.role, WireRole::DigitalOut | WireRole::PwmOut)) {
+                Ok(())
+            } else {
+                Err("missing_required_role:digital_out_or_pwm")
+            }
+        }
+        _ => Err("task_not_wiring_domain"),
+    }
+}
+
 /// Evaluate one built-in RLVR task pair (naive LLM proposal vs physically calibrated solution).
 pub fn evaluate_builtin_rl_pair(task_id: &str) -> Option<RlPairResult> {
     let task = lookup_rl_task(task_id)?;
@@ -230,6 +281,7 @@ pub fn evaluate_builtin_rl_pair(task_id: &str) -> Option<RlPairResult> {
                 neutral_at_boot: true,
             };
             let naive_in = InputFusionState {
+                required_sensor_count: 2,
                 sensor_count: 2,
                 stale_count: 0,
                 divergent_count: 1,
@@ -244,6 +296,7 @@ pub fn evaluate_builtin_rl_pair(task_id: &str) -> Option<RlPairResult> {
         }
         "hydraulic-overpressure-interlock" => {
             let fresh_in = InputFusionState {
+                required_sensor_count: 3,
                 sensor_count: 3,
                 stale_count: 0,
                 divergent_count: 0,
