@@ -90,6 +90,8 @@ fn curl_bytes(url: &str, max_time_s: &str) -> Result<Vec<u8>, String> {
             "--proto",
             "=https",
             "--tlsv1.2",
+            "--max-redirs",
+            "0",
             "-fsS",
             "--connect-timeout",
             "5",
@@ -141,7 +143,7 @@ pub fn fetch_latest_version_hint(origin: &str) -> Option<(String, bool)> {
     Some((ver.to_string(), update_available))
 }
 
-fn verify_ed25519_sshsig(sums_bytes: &[u8], sig_bytes: &[u8]) -> Result<(), String> {
+pub fn verify_ed25519_sshsig(sums_bytes: &[u8], sig_bytes: &[u8]) -> Result<(), String> {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -183,7 +185,7 @@ fn verify_ed25519_sshsig(sums_bytes: &[u8], sig_bytes: &[u8]) -> Result<(), Stri
     res
 }
 
-fn parse_expected_sha256(sums_text: &str, version: &str, asset: &str) -> Result<String, String> {
+pub fn parse_expected_sha256(sums_text: &str, version: &str, asset: &str) -> Result<String, String> {
     let mut lines = sums_text.lines();
     let first = lines.next().unwrap_or("").trim();
     if first != format!("{RELEASE_PRINCIPAL} {version}") {

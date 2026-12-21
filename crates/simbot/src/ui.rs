@@ -570,8 +570,13 @@ fn is_authorized_local_api(req: &ParsedHttp<'_>, cfg: &UiConfig) -> bool {
 }
 
 fn write_http(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) {
+    let csp = if content_type.starts_with("text/html") {
+        "Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http://127.0.0.1:* http://localhost:* http://*.local; object-src 'none'; base-uri 'none'; frame-ancestors 'self'\r\n"
+    } else {
+        ""
+    };
     let hdr = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{csp}Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let _ = stream.write_all(hdr.as_bytes());
