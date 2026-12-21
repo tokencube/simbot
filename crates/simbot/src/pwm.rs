@@ -692,7 +692,12 @@ enum CsvTimeUnit {
 
 fn detect_csv_time_unit(col: &str) -> Result<CsvTimeUnit, String> {
     let norm = col.trim().trim_matches('"').to_ascii_lowercase();
-    if norm.contains("[s]") || norm == "time_s" || norm == "seconds" || norm == "time" || norm == "t" {
+    if norm == "time" || norm == "t" || norm == "timestamp" {
+        return Err(format!(
+            "csv_ambiguous_time_unit:{col} (unitless header forbidden; export explicit unit like 'Time [s]', 'Time [ms]', 'Time [us]', or 'Time [ns]')"
+        ));
+    }
+    if norm.contains("[s]") || norm == "time_s" || norm == "seconds" {
         Ok(CsvTimeUnit::Seconds)
     } else if norm.contains("[ms]") || norm == "time_ms" || norm == "timestamp_ms" {
         Ok(CsvTimeUnit::Milliseconds)
@@ -936,7 +941,10 @@ pub fn stream_report_json(outcome: &StreamOutcome, spec: &BridgeSpec, spec_sha25
         ("verdict".into(), JsonVal::Str(report.verdict.code().into())),
         (
             "first_violation_ns".into(),
-            report.first_violation_tick.map(num).unwrap_or(JsonVal::Null),
+            report
+                .first_violation_tick
+                .map(|t| JsonVal::Num(t as f64))
+                .unwrap_or(JsonVal::Null),
         ),
         ("violating_phases".into(), JsonVal::Arr(phases)),
         ("min_deadband_ns".into(), num(report.min_deadband_ns)),
@@ -1203,5 +1211,44 @@ mod tests {
         );
         assert_eq!(out2.report.first_violation_tick, Some(1000));
         assert!(out2.report.overlap_events >= 1);
+    }
+
+    #[test]
+    fn unitless_sigrok_csv_time_header_fails_closed_and_long_capture_keeps_u64_violation() {
+        let spec = parse_bridge_spec(SPEC).unwrap();
+        // Bare "Time" (e.g. libsigrok CSV) must fail closed instead of assuming seconds and passing a 200 ns violation.
+        let bare = "Time,UH,UL\n10,0,0\n1010,0,1\n1210,1,1\n";
+        let err = stream_check_csv(bare.as_bytes(), &spec).unwrap_err();
+        assert!(
+            err.starts_with("csv_ambiguous_time_unit:Time"),
+            "bare Time must fail closed, got: {err}"
+        );
+
+        // Explicit "Time [ns]" catches the exact 200 ns violation.
+        let explicit_ns = "Time [ns],UH,UL\n10,0,0\n1010,0,1\n1210,1,1\n";
+        let out_ns = stream_check_csv(explicit_ns.as_bytes(), &spec).unwrap();
+        assert_eq!(
+            out_ns.report.verdict,
+            PioProbeVerdict::VetoDeadbandTooShort {
+                min_deadband_ns: 200
+            }
+        );
+        assert_eq!(out_ns.report.first_violation_tick, Some(1200));
+
+        // Capture with violation at 5.0 s (past u32::MAX = 4_294_967_295 ns) must report exact 5_000_000_000 ns.
+        let long_csv = "Time [ns],UH,UL\n0,0,0\n4999999800,0,1\n5000000000,1,1\n";
+        let out_long = stream_check_csv(long_csv.as_bytes(), &spec).unwrap();
+        assert_eq!(
+            out_long.report.verdict,
+            PioProbeVerdict::VetoDeadbandTooShort {
+                min_deadband_ns: 200
+            }
+        );
+        assert_eq!(out_long.report.first_violation_tick, Some(5_000_000_000));
+        let j = stream_report_json(&out_long, &spec, &"0".repeat(64)).to_json_string();
+        assert!(
+            j.contains("\"first_violation_ns\":5000000000"),
+            "JSON must preserve exact 5s ns timestamp: {j}"
+        );
     }
 }

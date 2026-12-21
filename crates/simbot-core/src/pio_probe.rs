@@ -72,7 +72,7 @@ impl BridgeSafetySpec {
 pub enum PioProbeVerdict {
     PassSafeDeadband,
     HoldNoEdges,
-    VetoShootThrough { phase: u8, first_tick: u32 },
+    VetoShootThrough { phase: u8, first_tick: u64 },
     VetoDeadbandTooShort { min_deadband_ns: u32 },
     VetoIdleNotSafe { pin_mask: u8 },
 }
@@ -149,8 +149,8 @@ pub struct PioProbeReport {
     pub first_overlap_phase: Option<u8>,
     pub u_hs_edges: u32,
     pub est_switching_hz: u32,
-    /// 首个违规边沿的采样 tick（通过或无边沿时为 `None`）。
-    pub first_violation_tick: Option<u32>,
+    /// 首个违规边沿的采样 tick（通过或无边沿时为 `None`，`u64` 避免 4.295s 处截断）。
+    pub first_violation_tick: Option<u64>,
     /// 死区不足违规涉及的相位位掩码（bit0=U, bit1=V, bit2=W）。
     pub short_deadband_phase_mask: u8,
     pub verdict: PioProbeVerdict,
@@ -389,10 +389,9 @@ impl PioProbeStream {
             min_deadband_ns,
             self.min_required_deadband_ns,
         );
-        let sat_u32 = |v: u64| if v > u32::MAX as u64 { u32::MAX } else { v as u32 };
         let (verdict, first_violation_tick) = match decision {
             ProbeDecision::VetoShootThrough => {
-                let ft = sat_u32(self.first_overlap_tick);
+                let ft = self.first_overlap_tick;
                 (
                     PioProbeVerdict::VetoShootThrough {
                         phase: self.first_overlap_phase.unwrap_or(0),
@@ -405,12 +404,12 @@ impl PioProbeStream {
                 PioProbeVerdict::VetoIdleNotSafe {
                     pin_mask: self.idle_unsafe_mask,
                 },
-                self.first_idle_tick.map(sat_u32),
+                self.first_idle_tick,
             ),
             ProbeDecision::HoldNoEdges => (PioProbeVerdict::HoldNoEdges, None),
             ProbeDecision::VetoDeadbandTooShort => (
                 PioProbeVerdict::VetoDeadbandTooShort { min_deadband_ns },
-                self.first_short_db_tick.map(sat_u32),
+                self.first_short_db_tick,
             ),
             ProbeDecision::PassSafeDeadband => (PioProbeVerdict::PassSafeDeadband, None),
         };
@@ -538,5 +537,23 @@ mod tests {
         ];
         let rep = analyze_pio_gate_capture(&bad_idle, 125, LowSidePolarity::ActiveLow, 500);
         assert!(matches!(rep.verdict, PioProbeVerdict::VetoIdleNotSafe { pin_mask: 1 }));
+    }
+
+    #[test]
+    fn long_capture_preserves_exact_u64_first_violation_past_u32_max() {
+        let mut s = PioProbeStream::new(1_000, LowSidePolarity::ActiveLow, 500);
+        // Idle safe at t=0, then switch at t=5_000_000_000 ns (> u32::MAX = 4_294_967_295) with 200 ns deadband.
+        let safe_base = PIN_BKIN_OK | PIN_MOE_EN | PIN_VL | PIN_WL;
+        s.push_tick_u64(0, safe_base);
+        s.push_tick_u64(4_999_999_800, safe_base | PIN_UL);
+        s.push_tick_u64(5_000_000_000, safe_base | PIN_UL | PIN_UH);
+        let rep = s.finish();
+        assert_eq!(
+            rep.verdict,
+            PioProbeVerdict::VetoDeadbandTooShort {
+                min_deadband_ns: 200
+            }
+        );
+        assert_eq!(rep.first_violation_tick, Some(5_000_000_000));
     }
 }

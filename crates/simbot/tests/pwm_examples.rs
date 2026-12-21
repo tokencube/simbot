@@ -9,7 +9,7 @@ use simbot_cli::pwm::{
 
 const SPEC: &str = include_str!("../../../examples/pwm/bridge.toml");
 
-fn run(vcd: &str) -> (String, Option<u32>) {
+fn run(vcd: &str) -> (String, Option<u64>) {
     let spec = parse_bridge_spec(SPEC).expect("spec");
     let cap = parse_vcd(vcd, &spec).expect("vcd");
     assert!(cap.assumed.is_empty(), "examples capture BKIN and MOE");

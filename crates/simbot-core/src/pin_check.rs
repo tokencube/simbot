@@ -72,10 +72,16 @@ impl BoardProfile {
     }
 
     pub fn parse(name: &str) -> Option<Self> {
-        if name.eq_ignore_ascii_case("xiao-esp32c5") || name.eq_ignore_ascii_case("xiao_esp32c5") {
+        if name.eq_ignore_ascii_case("xiao-esp32c5")
+            || name.eq_ignore_ascii_case("xiao_esp32c5")
+            || name.eq_ignore_ascii_case("xiao-esp32-c5")
+            || name.eq_ignore_ascii_case("xiao_esp32_c5")
+        {
             Some(Self::XiaoEsp32C5)
         } else if name.eq_ignore_ascii_case("xiao-esp32s3")
             || name.eq_ignore_ascii_case("xiao_esp32s3")
+            || name.eq_ignore_ascii_case("xiao-esp32-s3")
+            || name.eq_ignore_ascii_case("xiao_esp32_s3")
         {
             Some(Self::XiaoEsp32S3)
         } else if name.eq_ignore_ascii_case("esp32-s3-devkitc")
@@ -145,11 +151,13 @@ impl BoardProfile {
             || name.eq_ignore_ascii_case("hd-rk3506-evb-v1")
             || name.eq_ignore_ascii_case("hd-rk3506-evb-v1.1")
             || name.eq_ignore_ascii_case("rk3506-evb")
+            || name.eq_ignore_ascii_case("hd-rk3506")
         {
             Some(Self::HdRk3506Evb)
         } else if name.eq_ignore_ascii_case("nrf54l15-dk")
             || name.eq_ignore_ascii_case("nrf54l15")
             || name.eq_ignore_ascii_case("nrf54l15_dk")
+            || name.eq_ignore_ascii_case("nordic-nrf54l15-dk")
         {
             Some(Self::Nrf54L15Dk)
         } else {
@@ -1020,5 +1028,15 @@ mod tests {
         let rep = evaluate_board_wiring(BoardProfile::Nrf54L15Dk, false, &bad_3v3);
         assert_eq!(rep.verdict, PinCheckVerdict::VetoOvervoltage);
         assert_eq!(rep.first_violation_pin_max_mv, Some(1800));
+    }
+
+    #[test]
+    fn board_profile_parse_accepts_manifest_aliases() {
+        assert_eq!(BoardProfile::parse("xiao-esp32-c5"), Some(BoardProfile::XiaoEsp32C5));
+        assert_eq!(BoardProfile::parse("xiao-esp32c5"), Some(BoardProfile::XiaoEsp32C5));
+        assert_eq!(BoardProfile::parse("xiao-esp32-s3"), Some(BoardProfile::XiaoEsp32S3));
+        assert_eq!(BoardProfile::parse("nordic-nrf54l15-dk"), Some(BoardProfile::Nrf54L15Dk));
+        assert_eq!(BoardProfile::parse("hd-rk3506"), Some(BoardProfile::HdRk3506Evb));
+        assert_eq!(BoardProfile::parse("nonexistent-board-42"), None);
     }
 }
