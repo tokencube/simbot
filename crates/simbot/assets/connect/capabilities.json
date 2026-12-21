@@ -58,7 +58,7 @@
         { "name": "D0", "side": "left", "gpio": 1, "role": "pwm_probe_uh", "max_v": 3.3, "note": "ADC · LP_IO · 3.3V max · PWM Probe UH" },
         { "name": "D1", "side": "left", "gpio": 0, "role": "pwm_probe_ul", "max_v": 3.3, "note": "ADC · LP_IO · 3.3V max · PWM Probe UL" },
         { "name": "D2", "side": "left", "gpio": 25, "role": "pwm_probe_vh", "max_v": 3.3, "note": "ADC · PWM · 3.3V max · PWM Probe VH" },
-        { "name": "D3", "side": "left", "gpio": 26, "role": "pwm_probe_vl", "max_v": 3.3, "note": "ADC · PWM · 3.3V max · PWM Probe VL" },
+        { "name": "D3", "side": "left", "gpio": 7, "role": "pwm_probe_vl", "max_v": 3.3, "note": "SPI_SS · PWM · strapping pin · 3.3V max (GPIO26 is internal BAT_EN)" },
         { "name": "D4", "side": "left", "gpio": 23, "role": "oled_sda", "max_v": 3.3, "note": "I2C SDA (OLED) · 3.3V" },
         { "name": "D5", "side": "left", "gpio": 24, "role": "oled_scl", "max_v": 3.3, "note": "I2C SCL (OLED) · 3.3V" },
         { "name": "D6", "side": "left", "gpio": 11, "role": "uart_tx", "max_v": 3.3, "note": "UART TX · 3.3V max" },

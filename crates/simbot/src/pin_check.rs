@@ -251,6 +251,7 @@ fn print_boards() {
         BoardProfile::XiaoEsp32S3,
         BoardProfile::Stm32F103C8,
         BoardProfile::Stm32F405,
+        BoardProfile::HdRk3506Evb,
     ];
     let arr: Vec<JsonVal> = boards
         .iter()

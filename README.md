@@ -12,7 +12,7 @@ measurement (`physical_acceptance: not_evaluated`).
 - **`simbot pwm-check`**: stream-checks logic-analyzer `.vcd` and Saleae/PulseView `.csv` gate-drive
   captures in constant memory for shoot-through, unsafe brake/enable idle, and deadband below spec.
 - **`simbot pin-check`**: checks board wiring TOML against built-in voltage, capability, strapping,
-  and hardware `BKIN` tables (`xiao-esp32c5`, `xiao-esp32s3`, `stm32f103c8`, `stm32f405`).
+  and hardware `BKIN` tables (`xiao-esp32c5`, `xiao-esp32s3`, `stm32f103c8`, `stm32f405`, `hd-rk3506-evb`).
 - **`simbot mcap-check`**: stream-checks `.mcap` v0 sensor recordings for framing, IEEE CRC-32,
   backwards timestamps, and sensor dropout gaps.
 - **`simbot ui`**: serves the offline embedded `/connect` workbench and a token-protected

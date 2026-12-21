@@ -1,0 +1,34 @@
+# Vanxoak HD-RK3506-EVB V1 edge gateway wiring preflight
+# SARADC channels are strictly 1.8V full-scale; UART/I2C/PWM headers are 3.3V-only.
+board = "hd-rk3506-evb"
+power_stage = false
+
+[[wire]]
+signal = "CRSF_RX"
+pin = "UART1_RX"
+role = "uart"
+voltage_mv = 3300
+
+[[wire]]
+signal = "FOC_MAVLINK_TX"
+pin = "UART2_TX"
+role = "uart"
+voltage_mv = 3300
+
+[[wire]]
+signal = "FOC_MAVLINK_RX"
+pin = "UART2_RX"
+role = "uart"
+voltage_mv = 3300
+
+[[wire]]
+signal = "MCU_HEALTH_RX"
+pin = "UART3_RX"
+role = "uart"
+voltage_mv = 3300
+
+[[wire]]
+signal = "DIVIDED_VBAT_1V8"
+pin = "SARADC_IN0"
+role = "adc"
+voltage_mv = 1800

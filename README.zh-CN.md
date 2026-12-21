@@ -7,7 +7,7 @@
 离线预检仅检查录制文件与声明配置，绝不替代真实台架量测（输出固定标注 `physical_acceptance: not_evaluated`）。
 
 - **`simbot pwm-check`**：常数内存流式扫描逻辑分析仪 `.vcd` 与 Saleae/PulseView `.csv` 门极波形，定位直通、空闲导通与死区不足的首个违规边沿。
-- **`simbot pin-check`**：按内置板级电气表（`xiao-esp32c5`、`xiao-esp32s3`、`stm32f103c8`、`stm32f405`）离线拦截 5V 灌入 3.3V 脚、重复接线、能力错配、Strapping 冲突与缺硬件 `BKIN`。
+- **`simbot pin-check`**：按内置板级电气表（`xiao-esp32c5`、`xiao-esp32s3`、`stm32f103c8`、`stm32f405`、`hd-rk3506-evb`）离线拦截 5V/3.3V 越限灌入（含 RK3506 1.8V SARADC 混压保护）、重复接线、能力错配、Strapping 冲突与缺硬件 `BKIN`。
 - **`simbot mcap-check`**：常数内存流式核验 `.mcap` v0 传感器录制帧界、IEEE CRC-32、时间戳倒退与传感器断帧超限。
 - **`simbot ui`**：启动内嵌离线 `/connect` 硬件工作台与令牌保护的 `127.0.0.1` USB 串口代理（亦支持单次无头调用 `simbot ui --rpc board.inspect`）。
 

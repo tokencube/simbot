@@ -38,7 +38,7 @@ fn version_and_list_boards_expose_sha256_and_all_four_boards() {
         .iter()
         .filter_map(|x| x.get("board").and_then(JsonVal::as_str))
         .collect();
-    for expected in ["xiao-esp32c5", "xiao-esp32s3", "stm32f103c8", "stm32f405"] {
+    for expected in ["xiao-esp32c5", "xiao-esp32s3", "stm32f103c8", "stm32f405", "hd-rk3506-evb"] {
         assert!(slugs.contains(&expected), "missing board {expected}: {slugs:?}");
     }
     assert!(bj.get("accepted_roles").and_then(JsonVal::as_arr).is_some());
@@ -130,6 +130,18 @@ fn stm32f405_and_xiao_esp32s3_safety_rules_work_end_to_end() {
     let r3 = Command::new(bin()).args(["pin-check", s3_strap.to_str().unwrap()]).output().unwrap();
     assert_eq!(r3.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&r3.stdout).contains("VETO_STRAPPING"));
+
+    // HD-RK3506-EVB mixed-voltage guard: 3.3V into 1.8V SARADC must veto with pin_max_mv=1800
+    let rk_bad = dir.join("rk_adc_3v3.toml");
+    std::fs::write(
+        &rk_bad,
+        "board = \"hd-rk3506-evb\"\n[[wire]]\nsignal = \"SENSOR_3V3\"\npin = \"SARADC_IN0\"\nrole = \"adc\"\nvoltage_mv = 3300\n",
+    )
+    .unwrap();
+    let r4 = Command::new(bin()).args(["pin-check", rk_bad.to_str().unwrap()]).output().unwrap();
+    assert_eq!(r4.status.code(), Some(1));
+    let r4_out = String::from_utf8_lossy(&r4.stdout);
+    assert!(r4_out.contains("VETO_OVERVOLTAGE") && r4_out.contains("\"pin_max_mv\":1800"), "{r4_out}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -5,26 +5,28 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>simbot / connect — Open-Source Hardware Digital Twin</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23181c20'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%2322c55e'/%3E%3C/svg%3E">
-<meta name="description" content="Zero-login, open-source, Agent-native hardware workbench for XIAO ESP32-C5 and Simbot Shan IO. Works 100% locally via Local CLI Proxy, Web Serial, Wi-Fi LAN, or BLE.">
+<meta name="description" content="Zero-login, open-source, Agent-native hardware workbench for Seeed XIAO ESP32-C5, HD-RK3506-EVB, and Simbot Shan IO. Works 100% locally via Local CLI Proxy, Web Serial, Wi-Fi LAN, or BLE.">
 <link rel="alternate" type="text/markdown" href="/connect/llms.txt">
 <style>
 :root{
   color-scheme:light;
-  --bg:#f6f2ea;--panel:#fffdf8;--panel-alt:#f1ebe0;--fg:#1e2328;--muted:#5c636a;
-  --line:#ded6c8;--line-strong:#c9bea9;--ok:#177245;--ok-bg:#eaf7f0;--warn:#a1560b;
-  --warn-bg:#fff5e6;--err:#b42318;--err-bg:#fef0ee;--accent:#1f4e5f;--accent-bg:#e9f1f4;
-  --pcb:#181c20;--pcb-edge:#2e353d;--pad:#d4a94e;--oled-bg:#070c10;--oled-fg:#8af5c8;
+  /* Vercel / Cloudflare calm precision surface palette */
+  --bg:#fafafa;--panel:#ffffff;--panel-alt:#f4f4f5;--fg:#09090b;--muted:#71717a;
+  --line:#e4e4e7;--line-strong:#d4d4d8;--ok:#15803d;--ok-bg:#f0fdf4;--warn:#b45309;
+  --warn-bg:#fffbeb;--err:#dc2626;--err-bg:#fef2f2;--accent:#0051c3;--accent-bg:#eff6ff;
+  --pcb:#14171c;--pcb-edge:#272d36;--pcb-green:#0f3327;--pad:#d8ad4e;--oled-bg:#05090e;
+  --shadow:0 1px 2px rgba(9,9,11,.04);
   --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
-  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-font-smoothing:antialiased}
 body.embedded{background:transparent}
-.wrap{max-width:980px;margin:0 auto;padding:18px 16px 40px}
+.wrap{max-width:1040px;margin:0 auto;padding:18px 16px 40px}
 body.embedded .wrap{max-width:none;padding:4px 0 12px}
 /* Top bar */
 .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .brand-mark{font-weight:700;font-size:1.05rem;letter-spacing:-.01em;text-decoration:none;color:var(--fg)}
 .brand-mark span{color:var(--muted);font-weight:500}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:.76rem;border:1px solid var(--line);background:var(--panel);color:var(--muted);white-space:nowrap}
@@ -38,6 +40,7 @@ body.embedded .wrap{max-width:none;padding:4px 0 12px}
 .btn.primary{background:var(--fg);color:#fffdf8;border-color:var(--fg)}
 .btn.primary:hover{background:#313942}
 .btn.active{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.btn.danger{border-color:#f3c1bc;background:var(--err-bg);color:var(--err)}
 .btn.sm{padding:4px 8px;font-size:.77rem;border-radius:6px}
 .seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;background:var(--panel)}
 .seg button{border:0;border-right:1px solid var(--line);background:transparent;color:var(--muted);padding:5px 10px;font:inherit;font-size:.79rem;font-weight:500;cursor:pointer}
@@ -58,30 +61,50 @@ body.embedded .wrap{max-width:none;padding:4px 0 12px}
 .transport-bar{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.82rem;color:var(--muted)}
 .transport-bar select,.transport-bar input{padding:5px 9px;border:1px solid var(--line-strong);border-radius:7px;background:var(--panel);color:var(--fg);font:inherit;font-size:.81rem}
 /* Digital Twin Stage */
-.stage{margin-top:16px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.95fr);gap:14px;align-items:stretch}
-@media(max-width:760px){.stage{grid-template-columns:1fr}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.stage{margin-top:16px;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.95fr);gap:14px;align-items:stretch}
+@media(max-width:820px){.stage{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0;box-shadow:var(--shadow)}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.card-title{font-size:.86rem;font-weight:600;color:var(--fg)}
-.card-sub{font-size:.76rem;color:var(--muted)}
-.twin-svg-wrap{display:flex;justify-content:center;align-items:center;padding:4px 0}
-.twin-svg{width:100%;max-width:440px;height:auto;display:block;user-select:none}
+.card-title{font-size:.86rem;font-weight:600;color:var(--fg);letter-spacing:-.01em}
+.card-sub{font-size:.75rem;color:var(--muted)}
+.twin-svg-wrap{display:flex;justify-content:center;align-items:center;padding:6px 0;background:radial-gradient(circle at 50% 45%,#ffffff,#f4f4f5);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.twin-svg{width:100%;max-width:540px;height:auto;display:block;user-select:none}
 .pin-hit{cursor:pointer}
-.pin-hit:hover .pin-pad{stroke:#fff;stroke-width:1.4}
-.pin-hit.selected .pin-label-bg{fill:var(--accent)}
+.pin-hit:hover .pin-pad{stroke:#fff;stroke-width:1.6}
+.pin-hit.selected .pin-label-bg{fill:var(--accent);stroke:var(--accent)}
 .pin-hit.selected .pin-label-txt{fill:#fff}
-.quick-row{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.pin-hit.fault .pin-label-bg{fill:var(--err);stroke:var(--err)}
+.pin-hit.fault .pin-label-txt{fill:#fff}
+@keyframes faultPulse{0%,100%{opacity:1}50%{opacity:.28}}
+.fault-arc{animation:faultPulse 1s ease-in-out infinite}
+.preset-row{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
+.preset-pills{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.quick-row{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+/* OLED 128x64 Pixel Mirror */
+.oled-dock{margin-top:10px;padding:10px 12px;border-radius:10px;background:#12171d;border:1px solid #2c3540;color:#d6e4ef;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.oled-bezel{background:#04080d;padding:7px 9px;border-radius:7px;border:1.5px solid #303b48;box-shadow:inset 0 0 12px rgba(0,0,0,.85);display:inline-flex;flex-direction:column;align-items:center;gap:4px}
+.oled-pins-bar{display:flex;gap:10px;font-family:var(--mono);font-size:.66rem;color:#93a4b5;letter-spacing:.03em}
+.oled-pins-bar span{display:inline-flex;align-items:center;gap:3px}
+.oled-pins-bar i{display:inline-block;width:6px;height:6px;border-radius:50%}
+.oled-canvas{width:256px;height:128px;max-width:100%;image-rendering:pixelated;border-radius:2px;background:#03060a;display:block}
+.oled-meta{flex:1 1 170px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.oled-meta-title{font-size:.78rem;font-weight:600;color:#e7f1f8;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.oled-meta-sub{font-size:.72rem;color:#93a4b5;line-height:1.4}
+.oled-modes{display:flex;flex-wrap:wrap;gap:4px}
+.oled-modes button{appearance:none;border:1px solid #354250;background:#1b232c;color:#c2d0dc;padding:3px 7px;border-radius:5px;font-size:.71rem;cursor:pointer}
+.oled-modes button.active{background:#22c55e;border-color:#22c55e;color:#07130c;font-weight:600}
 /* Inspector right card */
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
 .kv-box{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .kv-k{font-size:.72rem;color:var(--muted)}
 .kv-v{font-size:.88rem;font-weight:600;font-family:var(--mono);margin-top:2px;overflow-wrap:anywhere}
 .pin-card{margin-top:10px;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:var(--bg);font-size:.82rem}
-.pin-card-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px}
+.pin-card-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;flex-wrap:wrap}
 .pin-card code{font-family:var(--mono);font-size:.78rem}
-.alert-card{margin-top:10px;padding:10px 12px;border-radius:9px;border:1px solid #ebd0a7;background:var(--warn-bg);color:var(--warn);font-size:.82rem;display:none}
+.alert-card{margin-top:10px;padding:10px 12px;border-radius:9px;border:1px solid #ebd0a7;background:var(--warn-bg);color:var(--warn);font-size:.82rem;display:none;line-height:1.45}
 .alert-card.show{display:block}
 .alert-card.err{border-color:#f3c1bc;background:var(--err-bg);color:var(--err)}
+.alert-card.ok{border-color:#b7e1c9;background:var(--ok-bg);color:var(--ok)}
 /* Command bar */
 .cmd-bar{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap}
 .cmd-bar input{flex:1 1 220px;min-width:0;padding:9px 12px;border:1px solid var(--line-strong);border-radius:9px;background:var(--panel);color:var(--fg);font-family:var(--mono);font-size:.85rem}
@@ -100,8 +123,13 @@ table.tbl th,table.tbl td{text-align:left;padding:6px 8px;border-bottom:1px soli
 table.tbl th{color:var(--muted);font-weight:600;font-size:.74rem}
 table.tbl td code{font-family:var(--mono);font-size:.78rem}
 .tbl-scroll{overflow-x:auto}
+.wire-form{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px;align-items:center}
+.wire-form input,.wire-form select{padding:5px 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--panel);color:var(--fg);font:inherit;font-size:.79rem}
 .scope-box{background:#0b1015;border-radius:9px;padding:10px;color:#d6f5e3;overflow-x:auto}
-.scope-svg{width:100%;min-width:300px;height:148px;display:block}
+.scope-svg{width:100%;min-width:300px;height:180px;display:block;cursor:crosshair}
+.cursor-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid #1c2a35;font-family:var(--mono);font-size:.74rem;color:#9dc6b4}
+.cursor-bar label{display:inline-flex;align-items:center;gap:5px}
+.cursor-bar input[type=range]{width:92px}
 pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec;font-family:var(--mono);font-size:.76rem;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .dropzone{border:1.5px dashed var(--line-strong);border-radius:10px;padding:14px;text-align:center;background:var(--bg);font-size:.82rem;color:var(--muted)}
 .footer{margin-top:24px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:.76rem;color:var(--muted)}
@@ -158,47 +186,63 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     <div class="card">
       <div class="card-head">
         <div>
-          <div class="card-title">Seeed XIAO ESP32-C5 · Digital Twin</div>
-          <div class="card-sub" id="twinMeta">14 pins · 3.3V logic · Click any pin to inspect</div>
+          <div class="card-title" id="boardTitle">Seeed XIAO ESP32-C5 · PCB Twin</div>
+          <div class="card-sub" id="twinMeta">14 castellated pins · 3.3V logic · Click any pad or wire preset</div>
         </div>
-        <span class="pill" id="powerPill">power: unknown</span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <div class="seg" role="tablist" aria-label="Board Profile">
+            <button type="button" data-board="xiao-esp32c5" class="active">XIAO-C5</button>
+            <button type="button" data-board="hd-rk3506-evb">HD-RK3506-EVB</button>
+          </div>
+          <span class="pill" id="powerPill">power: unknown</span>
+        </div>
       </div>
+
       <div class="twin-svg-wrap">
-        <svg class="twin-svg" viewBox="0 0 440 310" role="img" aria-label="Seeed XIAO ESP32-C5 14-pin interactive digital twin" id="twinSvg">
-          <!-- USB-C receptacle -->
-          <rect x="176" y="4" width="88" height="22" rx="5" fill="#9aa4ae" stroke="#5c6670" stroke-width="1.5"/>
-          <rect x="190" y="7" width="60" height="14" rx="3" fill="#464f57"/>
-          <text x="220" y="17" text-anchor="middle" fill="#e6edf3" font-size="8" font-family="monospace" font-weight="700">USB-C</text>
-          <!-- PCB body -->
-          <rect x="118" y="24" width="204" height="278" rx="14" fill="var(--pcb)" stroke="var(--pcb-edge)" stroke-width="2"/>
-          <!-- RF Shield + OLED mirror -->
-          <rect x="148" y="44" width="144" height="84" rx="6" fill="var(--oled-bg)" stroke="#38444e" stroke-width="1.5"/>
-          <text x="156" y="61" fill="var(--oled-fg)" font-size="9.5" font-family="monospace" font-weight="700" id="oledHdr">SIMBOT C5 · READY</text>
-          <text x="156" y="77" fill="#d9f9eb" font-size="8.5" font-family="monospace" id="oledL0">LINK: NOT CONNECTED</text>
-          <text x="156" y="92" fill="#a7e6cb" font-size="8.5" font-family="monospace" id="oledL1">NODE: UNCLAIMED</text>
-          <text x="156" y="107" fill="#a7e6cb" font-size="8.5" font-family="monospace" id="oledL2">PROBE: D0-D3 HIGH-Z</text>
-          <text x="156" y="121" fill="#6fb89d" font-size="7.8" font-family="monospace" id="oledL3">OLED MIRROR · SHAN UI</text>
-          <!-- RF shield chip engraving -->
-          <rect x="156" y="140" width="128" height="62" rx="5" fill="#232930" stroke="#454f59" stroke-width="1.2"/>
-          <text x="220" y="164" text-anchor="middle" fill="#cbd3dc" font-size="10" font-family="monospace" font-weight="700">ESP32-C5</text>
-          <text x="220" y="179" text-anchor="middle" fill="#8b96a2" font-size="8" font-family="monospace">RISC-V · Wi-Fi 6 · BLE 5</text>
-          <text x="220" y="193" text-anchor="middle" fill="#8b96a2" font-size="7.5" font-family="monospace" id="chipFwSvg">fw: unknown</text>
-          <!-- Status LED + BOOT/RST indicators -->
-          <circle cx="170" cy="224" r="5" fill="#3a424a" stroke="#64707c" id="boardLed"/>
-          <text x="180" y="227" fill="#9aa4ae" font-size="8" font-family="monospace">LED</text>
-          <rect x="210" y="215" width="38" height="17" rx="3" fill="#2c333b" stroke="#57626d"/>
-          <text x="229" y="226" text-anchor="middle" fill="#c7d0d9" font-size="7.5" font-family="monospace">BOOT</text>
-          <rect x="254" y="215" width="32" height="17" rx="3" fill="#2c333b" stroke="#57626d"/>
-          <text x="270" y="226" text-anchor="middle" fill="#c7d0d9" font-size="7.5" font-family="monospace">RST</text>
-          <!-- Antenna & Buzzer / Probe callout -->
-          <rect x="156" y="246" width="128" height="38" rx="5" fill="#1f252b" stroke="#39434d"/>
-          <text x="220" y="262" text-anchor="middle" fill="#9fb0c0" font-size="8" font-family="monospace">D0-D3: PWM PROBE</text>
-          <text x="220" y="276" text-anchor="middle" fill="#9fb0c0" font-size="8" font-family="monospace">D10: BUZZER · IDLE LOW</text>
-          <!-- Pin groups populated by JS -->
-          <g id="pinsLayer"></g>
-        </svg>
+        <svg class="twin-svg" viewBox="0 0 540 326" role="img" aria-label="Interactive PCB hardware digital twin with live wiring" id="twinSvg"></svg>
       </div>
-      <div class="quick-row">
+
+      <div class="preset-row">
+        <div class="preset-pills" id="presetBar">
+          <label class="card-sub" for="presetSelect" data-i18n="wiringPresets">Wiring:</label>
+          <select id="presetSelect" aria-label="Wiring preset" style="padding:4px 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--panel);color:var(--fg);font:inherit;font-size:.78rem">
+            <option value="oled_i2c">XIAO-C5 · OLED 4-Wire (I2C)</option>
+            <option value="pwm_probe">XIAO-C5 · PWM Probe (D0-D3; D3=GPIO7)</option>
+            <option value="veto_5v">XIAO-C5 · 5V Burn Veto Demo</option>
+            <option value="rk3506_gateway">HD-RK3506-EVB · Safe Gateway</option>
+            <option value="rk3506_adc_veto">HD-RK3506-EVB · 1.8V SARADC Veto</option>
+          </select>
+        </div>
+        <span class="pill ok" id="wiringVerdictPill">PASS_SAFE_WIRING</span>
+      </div>
+
+      <!-- 1:1 128x64 SSD1306 Pixel-Accurate OLED Preview & Live FB Dock -->
+      <div class="oled-dock" id="oledDock">
+        <div class="oled-bezel">
+          <div class="oled-pins-bar">
+            <span><i style="background:#71717a"></i>GND</span>
+            <span><i style="background:#ef4444"></i>VCC 3.3V</span>
+            <span><i style="background:#facc15"></i>SCL D5</span>
+            <span><i style="background:#38bdf8"></i>SDA D4</span>
+          </div>
+          <canvas class="oled-canvas" id="oledCanvas" width="256" height="128" aria-label="128 by 64 pixel SSD1306 OLED preview"></canvas>
+        </div>
+        <div class="oled-meta">
+          <div class="oled-meta-title">
+            <span data-i18n="oledTitle">SSD1306 128×64 OLED Preview</span>
+            <span style="font-family:var(--mono);font-size:.69rem;color:#fbbf24" id="oledAddrTag">Simulated preview · 128×64</span>
+          </div>
+          <div class="oled-meta-sub" id="oledSubText">Pixel preview of SSD1306 128×64 (switches to live 1024B framebuffer once firmware emits oled_fb_b64).</div>
+          <div class="oled-modes">
+            <button type="button" data-oled-mode="live" class="active">Calm</button>
+            <button type="button" data-oled-mode="probe_pass">Probe</button>
+            <button type="button" data-oled-mode="veto">Veto</button>
+            <button type="button" data-oled-mode="wiring">Wiring</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="quick-row" id="quickRpcRow" style="display:none">
         <button type="button" class="btn sm" data-quick-rpc="status">status</button>
         <button type="button" class="btn sm" data-quick-rpc="board.inspect">board.inspect</button>
         <button type="button" class="btn sm" data-quick-rpc="probe.run">D0-D3 probe.run</button>
@@ -227,13 +271,22 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         </div>
         <div id="pinCardRole" style="color:var(--muted);margin-bottom:4px">Role: pwm_probe_uh · 3.3V max</div>
         <div id="pinCardSafety" style="font-size:.78rem">Guardrail: 3.3V logic only; never connect 5V directly.</div>
-        <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+        <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
           <code id="pinCliHint">simbot pin-check --list-boards</code>
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button type="button" class="btn sm" id="sim5vVetoBtn" data-i18n="sim5vVeto">5V Veto Demo</button>
+            <button type="button" class="btn sm" id="openWiringTabBtn" data-i18n="editWiring">Edit Wiring</button>
             <button type="button" class="btn sm" id="copyPinCliBtn">Copy CLI</button>
           </div>
         </div>
+      </div>
+
+      <div class="pin-card" id="wiringSummaryCard">
+        <div class="pin-card-head">
+          <strong data-i18n="activeWiringTitle">Active Wiring Netlist</strong>
+          <button type="button" class="btn sm" id="copyTomlQuickBtn">Copy wiring.toml</button>
+        </div>
+        <div id="wiringMiniList" style="font-family:var(--mono);font-size:.75rem;color:var(--muted);line-height:1.5"></div>
       </div>
 
       <div class="alert-card" id="alertCard"></div>
@@ -248,19 +301,105 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
 
   <details class="toolbox" id="toolbox">
     <summary>
-      <span data-i18n="toolboxTitle">Hardware Toolbox (Board &amp; Partitions · GPIO Matrix · 4-Ch PWM Scope · Firmware Flash · Agent Contract)</span>
+      <span data-i18n="toolboxTitle">Hardware Toolbox (Wiring &amp; Pin Safety · 4-Ch PWM Scope · Board &amp; Partitions · GPIO Matrix · Firmware Flash · Agent Contract)</span>
       <span class="card-sub" data-i18n="toolboxHint">Folded by default · Shan UI</span>
     </summary>
     <div class="tabs" role="tablist">
-      <button type="button" class="btn sm active" data-tab="board">Board &amp; Partitions</button>
-      <button type="button" class="btn sm" data-tab="gpio">GPIO Live Matrix</button>
+      <button type="button" class="btn sm active" data-tab="wiring">Wiring &amp; Pin Safety</button>
       <button type="button" class="btn sm" data-tab="scope">4-Ch PWM Scope (VCD)</button>
+      <button type="button" class="btn sm" data-tab="board">Board &amp; Partitions</button>
+      <button type="button" class="btn sm" data-tab="gpio">GPIO Live Matrix</button>
       <button type="button" class="btn sm" data-tab="flash">Firmware &amp; Wi-Fi</button>
       <button type="button" class="btn sm" data-tab="agent">Agent &amp; Raw Log</button>
     </div>
 
-    <!-- Tab 1: Board & Partitions (ESPConnect style) -->
-    <div class="tab-pane active" id="pane-board">
+    <!-- Tab 1: Interactive Wiring & Pin-Check Builder -->
+    <div class="tab-pane active" id="pane-wiring">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title" id="wiringEditorTitle">Interactive Wiring Editor &amp; simbot-core::pin_check Guardrail</div>
+            <div class="card-sub" id="wiringVerdictDetail">Verdict: PASS_SAFE_WIRING · matches Rust #![no_std] pin safety rules</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm" id="btnCopyWiringToml">Copy wiring.toml</button>
+            <button type="button" class="btn sm" id="btnDownloadWiringToml">Download .toml</button>
+          </div>
+        </div>
+        <form class="wire-form" id="addWireForm">
+          <input id="wfSignal" placeholder="SIGNAL (e.g. SENSOR_TX)" style="width:140px" required>
+          <select id="wfPin" aria-label="Target pin"></select>
+          <select id="wfRole" aria-label="Wire role">
+            <option value="digital_in">digital_in</option>
+            <option value="digital_out">digital_out</option>
+            <option value="i2c">i2c</option>
+            <option value="uart">uart</option>
+            <option value="adc">adc</option>
+            <option value="pwm">pwm</option>
+            <option value="spi">spi</option>
+          </select>
+          <input id="wfMv" type="number" min="0" max="24000" step="100" value="3300" style="width:88px" aria-label="Voltage mV">
+          <label style="font-size:.76rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px">
+            <input id="wfBootPull" type="checkbox"> boot pull
+          </label>
+          <button type="submit" class="btn sm primary">+ Add Wire</button>
+        </form>
+        <div class="tbl-scroll">
+          <table class="tbl">
+            <thead><tr><th>Signal</th><th>Pin</th><th>Role</th><th>Applied mV</th><th>Limit</th><th>Status</th><th></th></tr></thead>
+            <tbody id="wiringTbody"></tbody>
+          </table>
+        </div>
+        <pre class="log" id="wiringTomlPreview" style="margin-top:10px;max-height:150px"></pre>
+      </div>
+    </div>
+
+    <!-- Tab 2: 4-Ch PWM Scope with Dual Cursors & Jump-to-Violation -->
+    <div class="tab-pane" id="pane-scope">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Pocket 4-Channel High-Z PWM Probe (D0–D3: UH / UL / VH / VL)</div>
+            <div class="card-sub" id="scopeVerdictLine">No capture loaded yet · click Live Capture or load an offline demo</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn sm primary" id="btnProbeAndVcd">Capture &amp; Plot</button>
+            <button type="button" class="btn sm" id="btnScopeDemoPass">Demo 750ns PASS</button>
+            <button type="button" class="btn sm danger" id="btnScopeDemoVeto">Demo 200ns VETO</button>
+            <button type="button" class="btn sm" id="btnJumpViolation" disabled>Jump to 1st Violation</button>
+            <button type="button" class="btn sm" id="btnDownloadVcd" disabled>Download .vcd</button>
+          </div>
+        </div>
+        <div class="scope-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:.74rem;font-family:var(--mono);color:#98c4b0">
+            <span id="scopeWindowLbl">window: 0.00 – 0.00 µs · zoom 1×</span>
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+              <button type="button" class="btn sm" data-scope-zoom="1">1×</button>
+              <button type="button" class="btn sm" data-scope-zoom="2">2×</button>
+              <button type="button" class="btn sm" data-scope-zoom="4">4×</button>
+              <button type="button" class="btn sm" data-scope-zoom="8">8×</button>
+              <input id="scopePan" type="range" min="0" max="100" value="0" aria-label="Scope pan" style="width:88px;accent-color:#4ade80">
+            </div>
+          </div>
+          <svg class="scope-svg" id="scopeSvg" viewBox="0 0 640 180" role="img" aria-label="4-channel PWM logic waveform with dual time cursors">
+            <text x="16" y="92" fill="#82a596" font-size="12" font-family="monospace">Run "Capture &amp; Plot" or click "Demo 750ns PASS" / "Demo 200ns VETO" to inspect waveforms &amp; Δt cursors</text>
+          </svg>
+          <div class="cursor-bar">
+            <span id="cursorReadout">T1: — · T2: — · Δt: — (click waveform or drag sliders to measure deadband)</span>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <label style="color:#facc15">T1 <input id="cursorT1" type="range" min="0" max="1000" value="200" style="accent-color:#facc15"></label>
+              <label style="color:#38bdf8">T2 <input id="cursorT2" type="range" min="0" max="1000" value="450" style="accent-color:#38bdf8"></label>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:8px;font-size:.78rem;color:var(--muted)">
+          Offline independent check: <code>simbot pwm-check capture.vcd --spec bridge.toml</code>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 3: Board & Partitions (ESPConnect style) -->
+    <div class="tab-pane" id="pane-board">
       <div class="card">
         <div class="card-head">
           <div class="card-title">Chip, Flash &amp; Real Partition Table (Read-Only)</div>
@@ -282,56 +421,23 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       </div>
     </div>
 
-    <!-- Tab 2: GPIO Live Matrix -->
+    <!-- Tab 4: GPIO Live Matrix -->
     <div class="tab-pane" id="pane-gpio">
       <div class="card">
         <div class="card-head">
-          <div class="card-title">14-Pin Live State &amp; Electrical Limits</div>
+          <div class="card-title" id="gpioMatrixTitle">14-Pin Live State &amp; Electrical Limits</div>
           <button type="button" class="btn sm" id="btnRefreshGpio">Poll GPIO</button>
         </div>
         <div class="tbl-scroll">
           <table class="tbl">
-            <thead><tr><th>Pin</th><th>GPIO</th><th>Level</th><th>Role</th><th>Guardrail</th></tr></thead>
+            <thead><tr><th>Pin</th><th>Signal / Alias</th><th>Level</th><th>Max mV</th><th>Role</th><th>Guardrail</th></tr></thead>
             <tbody id="gpioTbody"></tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <!-- Tab 3: 4-Ch PWM Scope -->
-    <div class="tab-pane" id="pane-scope">
-      <div class="card">
-        <div class="card-head">
-          <div>
-            <div class="card-title">Pocket 4-Channel High-Z PWM Probe (D0–D3: UH / UL / VH / VL)</div>
-            <div class="card-sub" id="scopeVerdictLine">No capture loaded yet · physical_acceptance: not_evaluated</div>
-          </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn sm primary" id="btnProbeAndVcd">Capture &amp; Plot</button>
-            <button type="button" class="btn sm" id="btnDownloadVcd" disabled>Download .vcd</button>
-          </div>
-        </div>
-        <div class="scope-box">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:.74rem;font-family:var(--mono);color:#98c4b0">
-            <span id="scopeWindowLbl">window: 0.0 – 0.0 µs · zoom 1×</span>
-            <div style="display:flex;align-items:center;gap:5px">
-              <button type="button" class="btn sm" data-scope-zoom="1">1×</button>
-              <button type="button" class="btn sm" data-scope-zoom="2">2×</button>
-              <button type="button" class="btn sm" data-scope-zoom="4">4×</button>
-              <input id="scopePan" type="range" min="0" max="100" value="0" aria-label="Scope pan" style="width:88px;accent-color:#4ade80">
-            </div>
-          </div>
-          <svg class="scope-svg" id="scopeSvg" viewBox="0 0 640 168" role="img" aria-label="4-channel PWM logic waveform" style="height:168px">
-            <text x="16" y="88" fill="#82a596" font-size="12" font-family="monospace">Run "Capture &amp; Plot" to fetch UH / UL / VH / VL waveform from XIAO-C5</text>
-          </svg>
-        </div>
-        <div style="margin-top:8px;font-size:.78rem;color:var(--muted)">
-          Offline independent check: <code>simbot pwm-check capture.vcd --spec bridge.toml</code>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tab 4: Firmware Flash & Wi-Fi (Signed Gate) -->
+    <!-- Tab 5: Firmware Flash & Wi-Fi (Signed Gate) -->
     <div class="tab-pane" id="pane-flash">
       <div class="card">
         <div class="card-head">
@@ -353,19 +459,19 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       </div>
     </div>
 
-    <!-- Tab 5: Agent Contract & Raw Log -->
+    <!-- Tab 6: Agent Contract & Raw Log -->
     <div class="tab-pane" id="pane-agent">
       <div class="card">
         <div class="card-head">
           <div class="card-title">Agent-Native Contract &amp; Live RPC Transcript</div>
-          <div style="display:flex;gap:6px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
             <a class="btn sm" href="/connect/capabilities.json" target="_blank">capabilities.json</a>
             <a class="btn sm" href="/connect/llms.txt" target="_blank">llms.txt</a>
             <button type="button" class="btn sm" id="clearLogBtn">Clear</button>
           </div>
         </div>
         <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">
-          Browser Agents can call <code>window.__simbotConnect.getState()</code>, <code>inspect()</code>, <code>sendRpc(verb)</code>, <code>runProbe()</code>, <code>getVcd()</code>, <code>listPins()</code> directly without scraping DOM.
+          Browser Agents can call <code>window.__simbotConnect.getState()</code>, <code>selectBoard(slug)</code>, <code>applyWiringPreset(id)</code>, <code>exportWiringToml()</code>, <code>loadScopeDemo(kind)</code>, <code>setScopeCursors(t1Ns, t2Ns)</code>, <code>inspect()</code>, <code>sendRpc(verb)</code> directly without scraping DOM.
         </div>
         <pre class="log" id="rpcLog">[ready] simbot-connect/1 initialized · zero cloud telemetry sent</pre>
       </div>
@@ -387,22 +493,185 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
 (() => {
   'use strict';
 
-  const PINS = [
-    { name: 'D0',  side: 'left',  idx: 0, gpio: 1,  role: 'pwm_probe_uh', maxV: 3.3, note: 'ADC · LP_IO · 3.3V max · PWM Probe UH' },
-    { name: 'D1',  side: 'left',  idx: 1, gpio: 0,  role: 'pwm_probe_ul', maxV: 3.3, note: 'ADC · LP_IO · 3.3V max · PWM Probe UL' },
-    { name: 'D2',  side: 'left',  idx: 2, gpio: 25, role: 'pwm_probe_vh', maxV: 3.3, note: 'ADC · PWM · 3.3V max · PWM Probe VH' },
-    { name: 'D3',  side: 'left',  idx: 3, gpio: 26, role: 'pwm_probe_vl', maxV: 3.3, note: 'ADC · PWM · 3.3V max · PWM Probe VL' },
-    { name: 'D4',  side: 'left',  idx: 4, gpio: 23, role: 'oled_sda',     maxV: 3.3, note: 'I2C SDA (OLED) · 3.3V' },
-    { name: 'D5',  side: 'left',  idx: 5, gpio: 24, role: 'oled_scl',     maxV: 3.3, note: 'I2C SCL (OLED) · 3.3V' },
-    { name: 'D6',  side: 'left',  idx: 6, gpio: 11, role: 'uart_tx',      maxV: 3.3, note: 'UART TX · 3.3V max' },
-    { name: '5V',  side: 'right', idx: 0, gpio: null, role: 'power_5v',   maxV: 5.0, note: 'USB VBUS 5V rail (never short to D0-D10)' },
-    { name: 'GND', side: 'right', idx: 1, gpio: null, role: 'ground',     maxV: 0.0, note: 'Common ground reference' },
-    { name: '3V3', side: 'right', idx: 2, gpio: null, role: 'power_3v3',  maxV: 3.3, note: 'Regulated 3.3V output' },
-    { name: 'D10', side: 'right', idx: 3, gpio: 10, role: 'buzzer_pwm',   maxV: 3.3, note: 'SPI MOSI · Buzzer LEDC PWM (idle LOW 0 mA)' },
-    { name: 'D9',  side: 'right', idx: 4, gpio: 9,  role: 'spi_miso',     maxV: 3.3, strapping: true, note: 'SPI MISO · ESP32-C5 boot strapping pin · 3.3V max' },
-    { name: 'D8',  side: 'right', idx: 5, gpio: 8,  role: 'spi_sck',      maxV: 3.3, strapping: true, note: 'SPI SCK · ESP32-C5 strapping pin · 3.3V max' },
-    { name: 'D7',  side: 'right', idx: 6, gpio: 12, role: 'uart_rx',      maxV: 3.3, note: 'UART RX · 3.3V max' }
-  ];
+  const BOARDS = {
+    'xiao-esp32c5': {
+      slug: 'xiao-esp32c5',
+      title: 'Seeed XIAO ESP32-C5 · PCB Twin',
+      metaEn: '14 castellated pins · 3.3V logic · Click any pad or wire preset',
+      metaZh: '14 邮票孔焊盘 · 全脚 3.3V 逻辑 · 点击焊盘或切换接线模板',
+      logicMv: 3300,
+      hasOled: true,
+      pins: [
+        { name: 'D0',  side: 'left',  idx: 0, gpio: 1,  alias: 'GPIO1',  role: 'pwm_probe_uh', maxMv: 3300, caps: ['digital_in','digital_out','adc','pwm'], note: 'ADC · LP_IO · 3.3V max · PWM Probe UH' },
+        { name: 'D1',  side: 'left',  idx: 1, gpio: 0,  alias: 'GPIO0',  role: 'pwm_probe_ul', maxMv: 3300, caps: ['digital_in','digital_out','adc','pwm'], note: 'ADC · LP_IO · 3.3V max · PWM Probe UL' },
+        { name: 'D2',  side: 'left',  idx: 2, gpio: 25, alias: 'GPIO25', role: 'pwm_probe_vh', maxMv: 3300, caps: ['digital_in','digital_out','adc','pwm','i2c'], note: 'ADC · PWM · 3.3V max · PWM Probe VH' },
+        { name: 'D3',  side: 'left',  idx: 3, gpio: 7,  alias: 'GPIO7',  role: 'pwm_probe_vl', maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c','spi'], strapping: true, note: 'SPI_SS · GPIO7 (Seeed & Espressif verified; strapping pin; GPIO26 is internal BAT_EN)' },
+        { name: 'D4',  side: 'left',  idx: 4, gpio: 23, alias: 'GPIO23', role: 'oled_sda',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], note: 'I2C SDA (SSD1306 OLED) · 3.3V' },
+        { name: 'D5',  side: 'left',  idx: 5, gpio: 24, alias: 'GPIO24', role: 'oled_scl',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], note: 'I2C SCL (SSD1306 OLED) · 3.3V' },
+        { name: 'D6',  side: 'left',  idx: 6, gpio: 11, alias: 'GPIO11', role: 'uart_tx',      maxMv: 3300, caps: ['digital_in','digital_out','pwm','uart'], note: 'UART TX · 3.3V max (no 5V)' },
+        { name: '5V',  side: 'right', idx: 0, gpio: null, alias: 'VBUS', role: 'power_5v',    maxMv: 5000, caps: [], rail: true, note: 'USB VBUS 5V rail (never wire to D0-D10)' },
+        { name: 'GND', side: 'right', idx: 1, gpio: null, alias: 'GND',  role: 'ground',      maxMv: 0,    caps: [], rail: true, note: 'Common ground reference' },
+        { name: '3V3', side: 'right', idx: 2, gpio: null, alias: '3V3',  role: 'power_3v3',   maxMv: 3300, caps: [], rail: true, note: 'Regulated 3.3V output (powers OLED)' },
+        { name: 'D10', side: 'right', idx: 3, gpio: 10, alias: 'GPIO10', role: 'buzzer_pwm',  maxMv: 3300, caps: ['digital_in','digital_out','pwm','spi'], note: 'SPI MOSI · Buzzer LEDC PWM (idle LOW 0 mA)' },
+        { name: 'D9',  side: 'right', idx: 4, gpio: 9,  alias: 'GPIO9',  role: 'spi_miso',    maxMv: 3300, caps: ['digital_in','digital_out','pwm','spi'], strapping: true, note: 'SPI MISO · ESP32-C5 strapping pin · 3.3V max' },
+        { name: 'D8',  side: 'right', idx: 5, gpio: 8,  alias: 'GPIO8',  role: 'spi_sck',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','spi'], strapping: true, note: 'SPI SCK · ESP32-C5 strapping pin · 3.3V max' },
+        { name: 'D7',  side: 'right', idx: 6, gpio: 12, alias: 'GPIO12', role: 'uart_rx',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','uart'], note: 'UART RX · 3.3V max' }
+      ]
+    },
+    'hd-rk3506-evb': {
+      slug: 'hd-rk3506-evb',
+      title: 'Vanxoak HD-RK3506-EVB V1 · Linux Edge Twin',
+      metaEn: '3× Cortex-A7 · Mixed 1.8V SARADC / 3.3V UART-I2C · Real-silicon verified',
+      metaZh: '三核 Cortex-A7 · 混压 1.8V SARADC / 3.3V 串口总线 · 实板实测护栏',
+      logicMv: 3300,
+      hasOled: false,
+      pins: [
+        { name: 'SARADC_IN0', side: 'left', idx: 0, gpio: null, alias: 'IIO_CH0', role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC (1.758 mV/LSB) · STRICT 1.8V MAX' },
+        { name: 'SARADC_IN1', side: 'left', idx: 1, gpio: null, alias: 'IIO_CH1', role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX (no 3.3V)' },
+        { name: 'SARADC_IN2', side: 'left', idx: 2, gpio: null, alias: 'IIO_CH2', role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX' },
+        { name: 'SARADC_IN3', side: 'left', idx: 3, gpio: null, alias: 'IIO_CH3', role: 'saradc_1v8', maxMv: 1800, caps: ['adc'], note: '10-bit SARADC · STRICT 1.8V MAX' },
+        { name: 'I2C0_SCL',   side: 'left', idx: 4, gpio: null, alias: 'I2C0',    role: 'i2c_bus',    maxMv: 3300, caps: ['digital_in','digital_out','i2c'], note: '/dev/i2c-0 · 3.3V domain' },
+        { name: 'I2C0_SDA',   side: 'left', idx: 5, gpio: null, alias: 'I2C0',    role: 'i2c_bus',    maxMv: 3300, caps: ['digital_in','digital_out','i2c'], note: '/dev/i2c-0 · 3.3V domain' },
+        { name: 'PWM0',       side: 'left', idx: 6, gpio: null, alias: 'PWMCHIP0',role: 'pwm_out',    maxMv: 3300, caps: ['digital_in','digital_out','pwm'], note: '/sys/class/pwm/pwmchip0 · 3.3V' },
+        { name: 'UART1_RX',   side: 'right', idx: 0, gpio: null, alias: 'TTYS1_RX', role: 'crsf_rx',  maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS1 · ELRS CRSF 420kbaud RX' },
+        { name: 'UART1_TX',   side: 'right', idx: 1, gpio: null, alias: 'TTYS1_TX', role: 'crsf_tx',  maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS1 · 3.3V UART TX' },
+        { name: 'UART2_TX',   side: 'right', idx: 2, gpio: null, alias: 'TTYS2_TX', role: 'foc_tx',   maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS2 · STM32 FOC MAVLink2 TX' },
+        { name: 'UART2_RX',   side: 'right', idx: 3, gpio: null, alias: 'TTYS2_RX', role: 'foc_rx',   maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS2 · STM32 FOC MAVLink2 RX' },
+        { name: 'UART3_RX',   side: 'right', idx: 4, gpio: null, alias: 'TTYS3_RX', role: 'mcu_rx',   maxMv: 3300, caps: ['digital_in','digital_out','uart'], note: '/dev/ttyS3 · XIAO-C5 / LiDAR UART RX' },
+        { name: 'RMIO_0',     side: 'right', idx: 5, gpio: 0,    alias: 'GPIO0_A0', role: 'rmio',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','uart','i2c','spi'], note: 'Matrix IO 3.3V (5×32 gpiochip0..4)' },
+        { name: 'TTYFIQ0_TX', side: 'right', idx: 6, gpio: null, alias: 'DEBUG_TX', role: 'reserved', maxMv: 3300, caps: [], reserved: true, note: 'Kernel FIQ console · RESERVED BUS' }
+      ]
+    }
+  };
+
+  const PRESETS = {
+    oled_i2c: {
+      board: 'xiao-esp32c5',
+      targetLabel: 'SSD1306 OLED (0x3C)',
+      oledMode: 'wiring',
+      wires: [
+        { signal: 'OLED_SDA', pin: 'D4', role: 'i2c', voltage_mv: 3300, pulls_at_boot: false, color: '#38bdf8', ext: 'SDA' },
+        { signal: 'OLED_SCL', pin: 'D5', role: 'i2c', voltage_mv: 3300, pulls_at_boot: false, color: '#facc15', ext: 'SCL' }
+      ],
+      railWires: [
+        { pin: '3V3', color: '#ef4444', ext: 'VCC' },
+        { pin: 'GND', color: '#71717a', ext: 'GND' }
+      ]
+    },
+    pwm_probe: {
+      board: 'xiao-esp32c5',
+      targetLabel: 'FOC Bridge Probe (3.3V)',
+      oledMode: 'probe_pass',
+      wires: [
+        { signal: 'PWM_UH', pin: 'D0', role: 'digital_in', voltage_mv: 3300, pulls_at_boot: false, color: '#4ade80', ext: 'UH' },
+        { signal: 'PWM_UL', pin: 'D1', role: 'digital_in', voltage_mv: 3300, pulls_at_boot: false, color: '#38bdf8', ext: 'UL' },
+        { signal: 'PWM_VH', pin: 'D2', role: 'digital_in', voltage_mv: 3300, pulls_at_boot: false, color: '#fbbf24', ext: 'VH' },
+        { signal: 'PWM_VL', pin: 'D3', role: 'digital_in', voltage_mv: 3300, pulls_at_boot: false, color: '#f472b6', ext: 'VL' }
+      ],
+      railWires: [
+        { pin: 'GND', color: '#71717a', ext: 'GND' }
+      ]
+    },
+    veto_5v: {
+      board: 'xiao-esp32c5',
+      targetLabel: '5V UART (HAZARD)',
+      oledMode: 'veto',
+      wires: [
+        { signal: 'UART_5V_TX', pin: 'D6', role: 'uart', voltage_mv: 5000, pulls_at_boot: false, color: '#ef4444', ext: '5V TX' }
+      ],
+      railWires: [
+        { pin: '5V', color: '#dc2626', ext: '5V SRC' }
+      ]
+    },
+    rk3506_gateway: {
+      board: 'hd-rk3506-evb',
+      targetLabel: 'Edge Gateway Buses',
+      oledMode: 'live',
+      wires: [
+        { signal: 'CRSF_RX', pin: 'UART1_RX', role: 'uart', voltage_mv: 3300, pulls_at_boot: false, color: '#38bdf8', ext: 'UR1000' },
+        { signal: 'FOC_MAV_TX', pin: 'UART2_TX', role: 'uart', voltage_mv: 3300, pulls_at_boot: false, color: '#4ade80', ext: 'STM32' },
+        { signal: 'MCU_HEALTH_RX', pin: 'UART3_RX', role: 'uart', voltage_mv: 3300, pulls_at_boot: false, color: '#a78bfa', ext: 'XIAO-C5' },
+        { signal: 'VBAT_DIV_1V8', pin: 'SARADC_IN0', role: 'adc', voltage_mv: 1800, pulls_at_boot: false, color: '#f59e0b', ext: '1.8V ADC' }
+      ],
+      railWires: []
+    },
+    rk3506_adc_veto: {
+      board: 'hd-rk3506-evb',
+      targetLabel: '3.3V -> 1.8V ADC',
+      oledMode: 'veto',
+      wires: [
+        { signal: 'SENSOR_3V3_DIRECT', pin: 'SARADC_IN0', role: 'adc', voltage_mv: 3300, pulls_at_boot: false, color: '#ef4444', ext: '3.3V OUT' }
+      ],
+      railWires: []
+    }
+  };
+
+  // Built-in offline demo VCD captures for instant zero-hardware oscilloscope evaluation
+  const DEMO_VCDS = {
+    pass_750ns: {
+      verdict: 'PASS_SAFE_DEADBAND',
+      edges: 16,
+      minDbNs: 750,
+      firstViolationNs: null,
+      vcd: [
+        '$timescale 1ns $end',
+        '$var wire 1 ! UH $end',
+        '$var wire 1 " UL $end',
+        '$var wire 1 # VH $end',
+        '$var wire 1 $ VL $end',
+        '$enddefinitions $end',
+        '#0', '0!', '0"', '0#', '0$',
+        '#1000', '1!', '0"', '0#', '1$',
+        '#9000', '0!', '0"', '0#', '0$',
+        '#9750', '0!', '1"', '1#', '0$',
+        '#17750', '0!', '0"', '0#', '0$',
+        '#18500', '1!', '0"', '0#', '1$',
+        '#26500', '0!', '0"', '0#', '0$',
+        '#27250', '0!', '1"', '1#', '0$',
+        '#35250', '0!', '0"', '0#', '0$'
+      ].join('\n')
+    },
+    veto_200ns: {
+      verdict: 'VETO_SHORT_DEADBAND',
+      edges: 16,
+      minDbNs: 200,
+      firstViolationNs: 9200,
+      vcd: [
+        '$timescale 1ns $end',
+        '$var wire 1 ! UH $end',
+        '$var wire 1 " UL $end',
+        '$var wire 1 # VH $end',
+        '$var wire 1 $ VL $end',
+        '$enddefinitions $end',
+        '#0', '0!', '0"', '0#', '0$',
+        '#1000', '1!', '0"', '0#', '1$',
+        '#9000', '0!', '0"', '0#', '0$',
+        '#9200', '0!', '1"', '1#', '0$',
+        '#17200', '0!', '0"', '0#', '0$',
+        '#17950', '1!', '0"', '0#', '1$',
+        '#25950', '0!', '0"', '0#', '0$',
+        '#26700', '0!', '1"', '1#', '0$',
+        '#34700', '0!', '0"', '0#', '0$'
+      ].join('\n')
+    }
+  };
+
+  // Compact 5x7 uppercase/ASCII bitmap pixel font (each glyph: 5 column bytes, LSB=top row)
+  const FONT5X7 = {
+    ' ':[0,0,0,0,0],'.':[0,96,96,0,0],':':[0,54,54,0,0],'-':[8,8,8,8,8],'/':[32,16,8,4,2],
+    '+':[8,8,62,8,8],'=':[20,20,20,20,20],'%':[35,19,8,100,98],'_':[64,64,64,64,64],
+    '(':[0,28,34,65,0],')':[0,65,34,28,0],'>':[65,34,20,8,0],'<':[8,20,34,65,0],'|':[0,0,127,0,0],
+    '0':[62,81,73,69,62],'1':[0,66,127,64,0],'2':[66,97,81,73,70],'3':[33,65,69,75,49],
+    '4':[24,20,18,127,16],'5':[39,69,69,69,57],'6':[60,74,73,73,48],'7':[1,113,9,5,3],
+    '8':[54,73,73,73,54],'9':[6,73,73,41,30],
+    'A':[126,17,17,17,126],'B':[127,73,73,73,54],'C':[62,65,65,65,34],'D':[127,65,65,34,28],
+    'E':[127,73,73,73,65],'F':[127,9,9,9,1],'G':[62,65,73,73,122],'H':[127,8,8,8,127],
+    'I':[0,65,127,65,0],'J':[32,64,65,63,1],'K':[127,8,20,34,65],'L':[127,64,64,64,64],
+    'M':[127,2,12,2,127],'N':[127,4,8,16,127],'O':[62,65,65,65,62],'P':[127,9,9,9,6],
+    'Q':[62,65,81,33,94],'R':[127,9,25,41,70],'S':[70,73,73,73,49],'T':[1,1,127,1,1],
+    'U':[63,64,64,64,63],'V':[31,32,64,32,31],'W':[63,64,56,64,63],'X':[99,20,8,20,99],
+    'Y':[7,8,112,8,7],'Z':[97,81,73,69,67]
+  };
 
   const I18N = {
     en: {
@@ -413,14 +682,23 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       vbatTemp: 'Vbat / Temp',
       wifiLink: 'Wi-Fi / RSSI',
       probeVerdict: 'PWM Probe',
-      toolboxTitle: 'Hardware Toolbox (Board & Partitions · GPIO Matrix · 4-Ch PWM Scope · Firmware Flash · Agent Contract)',
+      toolboxTitle: 'Hardware Toolbox (Wiring & Pin Safety · 4-Ch PWM Scope · Board & Partitions · GPIO Matrix · Firmware Flash · Agent Contract)',
       toolboxHint: 'Folded by default · Shan UI',
       langSwitch: '简体',
       connect: 'Connect',
       disconnect: 'Disconnect',
       inspect: 'Inspect',
       sim5vVeto: '5V Veto Demo',
-      notConnected: 'Not connected · select Local CLI or USB Serial to inspect your XIAO-C5'
+      editWiring: 'Edit Wiring',
+      wiringPresets: 'Wiring:',
+      presetOled: 'OLED 4-Wire',
+      presetProbe: 'PWM Probe',
+      presetVeto5v: '5V Burn Veto',
+      presetRkGw: 'RK3506 Safe',
+      presetRkVeto: 'RK3506 1.8V ADC Veto',
+      oledTitle: 'SSD1306 128×64 OLED Preview',
+      activeWiringTitle: 'Active Wiring Netlist',
+      notConnected: 'Not connected · select Local CLI or USB Serial, or explore PCB twin & wiring offline'
     },
     zh: {
       localZeroLogin: '100% 本机运行 · 无需登录',
@@ -430,14 +708,23 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       vbatTemp: '电压 / 温度',
       wifiLink: 'Wi-Fi / 信号',
       probeVerdict: 'PWM 探针',
-      toolboxTitle: '硬件工具箱（芯片与分区表 · GPIO 实时表 · 4 路 PWM 波形 · 固件验签 · Agent 契约）',
+      toolboxTitle: '硬件工具箱（接线防烧编辑 · 4 路 PWM 示波器 · 芯片与分区表 · GPIO 实时表 · 固件验签 · Agent 契约）',
       toolboxHint: '默认折叠 · 善意 UI',
       langSwitch: 'EN',
       connect: '连接设备',
       disconnect: '断开连接',
       inspect: '体检',
-      sim5vVeto: '5V 防呆演练',
-      notConnected: '未连接实板 · 请选本机 CLI 代理或 USB 串口开始只读体检'
+      sim5vVeto: '过压防呆演练',
+      editWiring: '编辑接线',
+      wiringPresets: '接线模板：',
+      presetOled: 'OLED 四线',
+      presetProbe: 'PWM 探针',
+      presetVeto5v: '5V 烧板拦截',
+      presetRkGw: 'RK3506 安全接线',
+      presetRkVeto: 'RK3506 1.8V 拦截',
+      oledTitle: 'SSD1306 128×64 OLED 像素预览',
+      activeWiringTitle: '当前接线网表（实测同源）',
+      notConnected: '未连接实板 · 可选本机 CLI/USB 直连，或直接离线体验 PCB 接线防烧与示波器'
     }
   };
 
@@ -451,6 +738,12 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
 
   const state = {
     lang: (localStorage.getItem('simbot_connect_lang') === 'zh' || params.get('lang') === 'zh') ? 'zh' : 'en',
+    boardSlug: 'xiao-esp32c5',
+    activePreset: 'oled_i2c',
+    wires: [],
+    railWires: [],
+    wiringReport: null,
+    oledMode: 'live',
     transport: 'web_serial',
     localProxyAvailable: false,
     sessionToken: '',
@@ -469,20 +762,24 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       wifi_connected: null, wifi_ssid: null, wifi_rssi: null,
       active_slot: null, next_slot: null, gate: null, oled_view: null,
       last_probe_verdict: null, last_probe_edges: null, last_probe_min_db_ns: null,
-      node_id: null
+      node_id: null, oled_fb_b64: null
     },
     inspectData: null,
     pinLevels: {},
     lastVcd: '',
-    lastVcdMeta: { verdict: 'UNKNOWN', edges: 0, minDbNs: 0 },
+    lastVcdMeta: { verdict: 'UNKNOWN', edges: 0, minDbNs: 0, firstViolationNs: null, maxNs: 1 },
     scopeZoom: 1,
     scopePanPct: 0,
+    cursorT1Frac: 0.25,
+    cursorT2Frac: 0.45,
+    cursorActive: 'T1',
     manifestHashes: {},
     cloudExpectedFirmware: params.get('expect_fw') || null,
     wasmExports: null
   };
 
   const $ = (id) => document.getElementById(id);
+  const curBoard = () => BOARDS[state.boardSlug] || BOARDS['xiao-esp32c5'];
 
   function escHtml(s) {
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -494,11 +791,565 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     el.textContent = `[${ts}] ${msg}\n` + el.textContent.slice(0, 8000);
   }
 
-  function showAlert(msg, isErr) {
+  function showAlert(msg, kind) {
     const el = $('alertCard');
     if (!msg) { el.className = 'alert-card'; el.textContent = ''; return; }
-    el.className = 'alert-card show' + (isErr ? ' err' : '');
+    const cls = kind === true || kind === 'err' ? ' err' : (kind === 'ok' ? ' ok' : '');
+    el.className = 'alert-card show' + cls;
     el.textContent = msg;
+  }
+
+  // Pure JS mirror of simbot-core::pin_check::evaluate_board_wiring
+  function evaluateWiring(boardSlug, wires) {
+    const b = BOARDS[boardSlug] || curBoard();
+    let unknown = 0, dup = 0, ov = 0, cap = 0, strap = 0;
+    let firstViolation = null;
+    const seen = new Set();
+    const rows = wires.map((w, idx) => {
+      const p = b.pins.find((x) => x.name.toUpperCase() === String(w.pin).toUpperCase() || (x.alias && x.alias.toUpperCase() === String(w.pin).toUpperCase()));
+      let status = 'OK';
+      let reason = '';
+      if (!p) {
+        unknown++; status = 'VETO_UNKNOWN_PIN'; reason = 'Unknown pin';
+        if (!firstViolation) firstViolation = { index: idx, verdict: status, pin: w.pin, signal: w.signal, voltage_mv: w.voltage_mv, pin_max_mv: null };
+      } else {
+        if (seen.has(p.name)) {
+          dup++; status = 'VETO_DUPLICATE_PIN'; reason = 'Duplicate pin';
+          if (!firstViolation) firstViolation = { index: idx, verdict: status, pin: p.name, signal: w.signal, voltage_mv: w.voltage_mv, pin_max_mv: p.maxMv };
+        }
+        seen.add(p.name);
+        if (Number(w.voltage_mv) > p.maxMv) {
+          ov++; status = 'VETO_OVERVOLTAGE'; reason = `${w.voltage_mv} mV > ${p.maxMv} mV max`;
+          if (!firstViolation || firstViolation.verdict !== 'VETO_OVERVOLTAGE') {
+            if (unknown === 0 && dup === 0) firstViolation = { index: idx, verdict: status, pin: p.name, signal: w.signal, voltage_mv: w.voltage_mv, pin_max_mv: p.maxMv };
+          }
+        } else if (p.reserved || p.rail || !p.caps.includes(w.role)) {
+          cap++; status = 'VETO_CAPABILITY_MISMATCH'; reason = p.reserved ? 'Reserved debug bus' : `No ${w.role} cap`;
+          if (!firstViolation) firstViolation = { index: idx, verdict: status, pin: p.name, signal: w.signal, voltage_mv: w.voltage_mv, pin_max_mv: p.maxMv };
+        } else if (p.strapping && w.pulls_at_boot) {
+          strap++; status = 'VETO_STRAPPING_CONFLICT'; reason = 'Boot strapping conflict';
+          if (!firstViolation) firstViolation = { index: idx, verdict: status, pin: p.name, signal: w.signal, voltage_mv: w.voltage_mv, pin_max_mv: p.maxMv };
+        }
+      }
+      return { wire: w, pinSpec: p, status, reason };
+    });
+
+    let verdict = 'PASS_SAFE_WIRING';
+    if (unknown > 0) verdict = 'VETO_UNKNOWN_PIN';
+    else if (dup > 0) verdict = 'VETO_DUPLICATE_PIN';
+    else if (ov > 0) verdict = 'VETO_OVERVOLTAGE';
+    else if (cap > 0) verdict = 'VETO_CAPABILITY_MISMATCH';
+    else if (strap > 0) verdict = 'VETO_STRAPPING_CONFLICT';
+    else if (wires.length === 0) verdict = 'HOLD_NO_WIRES';
+
+    return {
+      ok: verdict === 'PASS_SAFE_WIRING',
+      board: b.slug,
+      verdict,
+      wire_count: wires.length,
+      overvoltage_count: ov,
+      first_violation: firstViolation,
+      rows
+    };
+  }
+
+  function exportWiringToml() {
+    const b = curBoard();
+    const lines = [
+      `# Generated by simbot / connect · verify offline with: simbot pin-check wiring.toml`,
+      `board = "${b.slug}"`,
+      `power_stage = false`,
+      ''
+    ];
+    state.wires.forEach((w) => {
+      lines.push('[[wire]]');
+      lines.push(`signal = "${String(w.signal).replace(/"/g, '')}"`);
+      lines.push(`pin = "${String(w.pin).replace(/"/g, '')}"`);
+      lines.push(`role = "${String(w.role).replace(/"/g, '')}"`);
+      lines.push(`voltage_mv = ${Number(w.voltage_mv) || 0}`);
+      if (w.pulls_at_boot) lines.push('pulls_at_boot = true');
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
+  // --- 1:1 128x64 SSD1306 Pixel Renderer ---
+  function renderOledCanvas() {
+    const canvas = $('oledCanvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // 128x64 monochrome framebuffer (1 byte per pixel: 0 or 1)
+    const fb = new Uint8Array(128 * 64);
+    const setPx = (x, y, v = 1) => {
+      if (x >= 0 && x < 128 && y >= 0 && y < 64) fb[y * 128 + x] = v ? 1 : 0;
+    };
+    const fillRect = (x, y, w, h, v = 1) => {
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) setPx(x + i, y + j, v);
+    };
+    const drawText = (x, y, text, v = 1) => {
+      const s = String(text || '').toUpperCase();
+      let cx = x;
+      for (let k = 0; k < s.length; k++) {
+        const g = FONT5X7[s[k]] || FONT5X7[' '];
+        for (let col = 0; col < 5; col++) {
+          const bits = g[col];
+          for (let row = 0; row < 7; row++) {
+            if ((bits >> row) & 1) setPx(cx + col, y + row, v);
+          }
+        }
+        cx += 6;
+        if (cx > 122) break;
+      }
+    };
+
+    // If hardware provides raw 1024-byte SSD1306 page buffer in live mode, decode it pixel-exact
+    const addrTag = $('oledAddrTag');
+    if (state.oledMode === 'live' && state.live.oled_fb_b64) {
+      if (addrTag) { addrTag.textContent = 'Live 1024B FB · 128×64'; addrTag.style.color = '#86efac'; }
+      try {
+        const bin = atob(state.live.oled_fb_b64);
+        if (bin.length >= 1024) {
+          for (let page = 0; page < 8; page++) {
+            for (let x = 0; x < 128; x++) {
+              const byte = bin.charCodeAt(page * 128 + x);
+              for (let bit = 0; bit < 8; bit++) setPx(x, page * 8 + bit, (byte >> bit) & 1);
+            }
+          }
+        }
+      } catch (_) {}
+    } else {
+      if (addrTag) { addrTag.textContent = 'Simulated preview · 128×64'; addrTag.style.color = '#fbbf24'; }
+      const l = state.live;
+      const vStr = l.vbat_mv !== null ? `${(l.vbat_mv / 1000).toFixed(2)}V` : '4.12V';
+      const tStr = l.temp_c !== null ? `${Number(l.temp_c).toFixed(1)}C` : '34.2C';
+      const rep = state.wiringReport;
+      const effectiveMode = state.oledMode === 'live' && rep && !rep.ok ? 'veto' : state.oledMode;
+
+      // Top 16px yellow zone header
+      if (effectiveMode === 'veto') {
+        fillRect(0, 0, 128, 15, 1);
+        drawText(4, 4, 'VETO HARDWARE LOCK', 0);
+        const fv = rep && rep.first_violation;
+        drawText(3, 20, fv ? `${fv.pin} ${fv.voltage_mv}MV` : 'SHORT DB 200NS', 1);
+        drawText(3, 31, fv ? `MAX ${fv.pin_max_mv || 3300}MV LIMIT` : 'MIN REQ 500NS', 1);
+        drawText(3, 43, 'OUTPUTS HELD SAFE', 1);
+        drawText(3, 54, 'SIMBOT PIN-CHECK', 1);
+      } else if (effectiveMode === 'probe_pass') {
+        drawText(2, 4, 'SIMBOT PROBE', 1);
+        drawText(96, 4, 'PASS', 1);
+        fillRect(0, 15, 128, 1, 1);
+        drawText(2, 20, `MIN DB: ${state.lastVcdMeta.minDbNs || 750} NS`, 1);
+        drawText(2, 31, 'UH/UL VH/VL OK', 1);
+        // Mini pixel waveform bars
+        for (let i = 0; i < 6; i++) {
+          const bx = 4 + i * 20;
+          fillRect(bx, 43, 12, 1, 1);
+          fillRect(bx, 43, 1, 6, 1);
+          fillRect(bx + 12, 43, 1, 6, 1);
+          fillRect(bx + 12, 49, 8, 1, 1);
+        }
+        drawText(2, 55, 'D0-D3 HIGH-Z 3.3V', 1);
+      } else if (effectiveMode === 'wiring') {
+        drawText(2, 4, 'OLED I2C 0X3C', 1);
+        drawText(98, 4, '3.3V', 1);
+        fillRect(0, 15, 128, 1, 1);
+        drawText(2, 20, 'VCC -> 3V3  (RED)', 1);
+        drawText(2, 31, 'GND -> GND  (BLK)', 1);
+        drawText(2, 42, 'SDA -> D4   (BLU)', 1);
+        drawText(2, 53, 'SCL -> D5   (YEL)', 1);
+      } else {
+        // Calm Home (Live / Standby)
+        drawText(2, 4, state.boardSlug === 'hd-rk3506-evb' ? 'RK3506 EDGE' : 'SIMBOT C5', 1);
+        drawText(90, 4, vStr, 1);
+        fillRect(0, 15, 128, 1, 1);
+        drawText(2, 21, state.connected ? `LINK ${state.transport.slice(0, 10)}` : 'READY · OFFLINE', 1);
+        drawText(2, 33, `TEMP ${tStr}  WIFI ${l.wifi_connected ? 'OK' : '--'}`, 1);
+        drawText(2, 45, `PROBE ${(l.last_probe_verdict || 'STANDBY').slice(0, 14)}`, 1);
+        drawText(2, 55, 'SHAN UI · 1:1 PX', 1);
+      }
+    }
+
+    // Paint framebuffer onto 256x128 canvas with authentic dual-zone SSD1306 phosphor colors
+    ctx.fillStyle = '#04080d';
+    ctx.fillRect(0, 0, 256, 128);
+    for (let y = 0; y < 64; y++) {
+      ctx.fillStyle = y < 16 ? '#fde047' : '#7dd3fc';
+      for (let x = 0; x < 128; x++) {
+        if (fb[y * 128 + x]) ctx.fillRect(x * 2, y * 2, 1.85, 1.85);
+      }
+    }
+  }
+
+  // --- Precision PCB-Grade Multi-Board SVG + Animated Wiring Overlay ---
+  function renderBoardSvg() {
+    const svg = $('twinSvg');
+    const b = curBoard();
+    const rep = state.wiringReport || evaluateWiring(b.slug, state.wires);
+    const faultPins = new Set(rep.rows.filter((r) => r.status !== 'OK' && r.pinSpec).map((r) => r.pinSpec.name));
+    const wiredMap = new Map();
+    rep.rows.forEach((r) => { if (r.pinSpec) wiredMap.set(r.pinSpec.name, r); });
+
+    const pinPos = {};
+    const isRk = b.slug === 'hd-rk3506-evb';
+    const pcbX = 108, pcbY = 26, pcbW = 206, pcbH = 282;
+
+    let markup = `<defs>
+      <linearGradient id="pcbMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c3cdd6"/><stop offset="50%" stop-color="#8b96a1"/><stop offset="100%" stop-color="#5d6770"/></linearGradient>
+      <linearGradient id="goldPad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f3d27a"/><stop offset="100%" stop-color="#b78628"/></linearGradient>
+      <filter id="ledGlow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>`;
+
+    if (!isRk) {
+      // Seeed XIAO ESP32-C5 authentic PCB silhouette
+      markup += `
+        <!-- USB-C metallic shell -->
+        <rect x="166" y="4" width="90" height="24" rx="5" fill="url(#pcbMetal)" stroke="#4c5660" stroke-width="1.4"/>
+        <rect x="180" y="8" width="62" height="14" rx="3" fill="#2f363d"/>
+        <text x="211" y="18" text-anchor="middle" fill="#e6edf3" font-size="8" font-family="monospace" font-weight="700">USB-C 5V</text>
+        <!-- Matte black XIAO PCB -->
+        <rect x="${pcbX}" y="${pcbY}" width="${pcbW}" height="${pcbH}" rx="12" fill="var(--pcb)" stroke="var(--pcb-edge)" stroke-width="2"/>
+        <!-- Subtle copper trace aesthetics -->
+        <path d="M132 70 H152 L162 80 V120 M290 70 H272 L262 80 V120 M132 214 H158 L168 204 M290 250 H264 L254 240" fill="none" stroke="#26313a" stroke-width="1.4"/>
+        <!-- Mounting / corner gold vias -->
+        <circle cx="122" cy="40" r="3.5" fill="none" stroke="url(#goldPad)" stroke-width="1.8"/>
+        <circle cx="300" cy="40" r="3.5" fill="none" stroke="url(#goldPad)" stroke-width="1.8"/>
+        <circle cx="122" cy="294" r="3.5" fill="none" stroke="url(#goldPad)" stroke-width="1.8"/>
+        <circle cx="300" cy="294" r="3.5" fill="none" stroke="url(#goldPad)" stroke-width="1.8"/>
+        <!-- RF Shield Can -->
+        <rect x="148" y="44" width="126" height="92" rx="5" fill="#272e35" stroke="#5b6672" stroke-width="1.5"/>
+        <rect x="154" y="50" width="114" height="80" rx="3" fill="#1e242b" stroke="#3c4650" stroke-width="1"/>
+        <text x="211" y="76" text-anchor="middle" fill="#d8e1ea" font-size="11" font-family="monospace" font-weight="700">ESP32-C5</text>
+        <text x="211" y="92" text-anchor="middle" fill="#8fa0b0" font-size="8" font-family="monospace">RISC-V · 240MHz</text>
+        <text x="211" y="105" text-anchor="middle" fill="#8fa0b0" font-size="7.5" font-family="monospace">Wi-Fi 6 · BLE 5.0</text>
+        <text x="211" y="121" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-family="monospace" id="chipFwSvg">${escHtml(state.live.firmware ? state.live.firmware.replace('simbot-rust-monitor/', '') : 'fw: standby')}</text>
+        <!-- Tactile BOOT & RST switches + LEDs -->
+        <circle cx="158" cy="158" r="5" fill="${state.connected ? '#22c55e' : '#3a424a'}" stroke="#64707c" ${state.connected ? 'filter="url(#ledGlow)"' : ''} id="boardLed"/>
+        <text x="168" y="161" fill="#9aa4ae" font-size="7.5" font-family="monospace">PWR</text>
+        <rect x="196" y="148" width="38" height="20" rx="3" fill="#2c333b" stroke="#64707c"/>
+        <circle cx="215" cy="158" r="4.5" fill="#c7d0d9"/>
+        <text x="215" y="177" text-anchor="middle" fill="#9aa4ae" font-size="7" font-family="monospace">BOOT</text>
+        <rect x="242" y="148" width="34" height="20" rx="3" fill="#2c333b" stroke="#64707c"/>
+        <circle cx="259" cy="158" r="4.5" fill="#c7d0d9"/>
+        <text x="259" y="177" text-anchor="middle" fill="#9aa4ae" font-size="7" font-family="monospace">RST</text>
+        <!-- Ceramic / U.FL RF Antenna keep-out zone -->
+        <rect x="148" y="192" width="126" height="44" rx="4" fill="#1b2228" stroke="#39444e" stroke-dasharray="3 2"/>
+        <path d="M162 222 V202 H174 V222 H186 V202 H198 V222 H210 V202 H222 V222" fill="none" stroke="url(#goldPad)" stroke-width="2"/>
+        <circle cx="250" cy="212" r="8" fill="#2f3740" stroke="url(#goldPad)" stroke-width="1.6"/>
+        <circle cx="250" cy="212" r="2.5" fill="url(#goldPad)"/>
+        <text x="211" y="233" text-anchor="middle" fill="#9fb0c0" font-size="7" font-family="monospace">2.4/5GHz RF KEEP-OUT · U.FL</text>
+        <!-- Voltage domain badge on silkscreen -->
+        <rect x="148" y="246" width="126" height="46" rx="5" fill="#13181d" stroke="#34404b"/>
+        <text x="211" y="263" text-anchor="middle" fill="#4ade80" font-size="8.2" font-family="monospace" font-weight="700">ALL IO: 3.3V MAX</text>
+        <text x="211" y="276" text-anchor="middle" fill="#9fb0c0" font-size="7.3" font-family="monospace">D0-D3: PWM · D4/5: OLED</text>
+        <text x="211" y="287" text-anchor="middle" fill="#fbbf24" font-size="7" font-family="monospace">D8/D9 STRAP · D10 BUZZ</text>`;
+    } else {
+      // Vanxoak HD-RK3506-EVB V1 industrial green PCB silhouette
+      markup += `
+        <!-- Dual RJ45 + 12V DC + USB-C OTG top edge -->
+        <rect x="122" y="4" width="46" height="24" rx="3" fill="url(#pcbMetal)" stroke="#4c5660"/>
+        <text x="145" y="19" text-anchor="middle" fill="#182026" font-size="7.5" font-family="monospace" font-weight="700">ETH0</text>
+        <rect x="174" y="4" width="46" height="24" rx="3" fill="url(#pcbMetal)" stroke="#4c5660"/>
+        <text x="197" y="19" text-anchor="middle" fill="#182026" font-size="7.5" font-family="monospace" font-weight="700">ETH1</text>
+        <rect x="228" y="6" width="40" height="22" rx="4" fill="#2a3138" stroke="#68737e"/>
+        <text x="248" y="19" text-anchor="middle" fill="#facc15" font-size="7" font-family="monospace" font-weight="700">12V DC</text>
+        <rect x="274" y="6" width="32" height="22" rx="4" fill="url(#pcbMetal)" stroke="#4c5660"/>
+        <text x="290" y="19" text-anchor="middle" fill="#182026" font-size="7" font-family="monospace" font-weight="700">ADB</text>
+        <!-- Industrial green EVB PCB -->
+        <rect x="${pcbX}" y="${pcbY}" width="${pcbW}" height="${pcbH}" rx="10" fill="var(--pcb-green)" stroke="#245c49" stroke-width="2"/>
+        <!-- 1.8V DANGER ZONE STRIP on left edge -->
+        <rect x="122" y="46" width="16" height="146" rx="3" fill="rgba(245,158,11,0.16)" stroke="#f59e0b" stroke-width="1" stroke-dasharray="2 2"/>
+        <text x="130" y="119" text-anchor="middle" fill="#fbbf24" font-size="7.2" font-family="monospace" font-weight="700" transform="rotate(-90 130 119)">1.8V MAX SARADC</text>
+        <!-- RK3506 SoC Package -->
+        <rect x="148" y="54" width="126" height="92" rx="6" fill="#1a1f24" stroke="#5c6873" stroke-width="1.5"/>
+        <text x="211" y="84" text-anchor="middle" fill="#e2eaf2" font-size="11.5" font-family="monospace" font-weight="700">RK3506</text>
+        <text x="211" y="100" text-anchor="middle" fill="#86efac" font-size="8" font-family="monospace">3× Cortex-A7 + M0</text>
+        <text x="211" y="114" text-anchor="middle" fill="#9fb0c0" font-size="7.5" font-family="monospace">Linux 6.1.118 · 97MB</text>
+        <text x="211" y="129" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-family="monospace">simbot-oss 794KB · 404KB RSS</text>
+        <!-- USB Host Hub + Wi-Fi AIC8800 -->
+        <rect x="148" y="158" width="126" height="58" rx="5" fill="#112b22" stroke="#2d6e57"/>
+        <text x="211" y="176" text-anchor="middle" fill="#d1fae5" font-size="8" font-family="monospace" font-weight="700">USB HOST HUB (1a86:8091)</text>
+        <text x="211" y="191" text-anchor="middle" fill="#a7f3d0" font-size="7.3" font-family="monospace">AIC8800 Wi-Fi · YDLIDAR X3</text>
+        <text x="211" y="206" text-anchor="middle" fill="#fbbf24" font-size="7" font-family="monospace">Use 12V DC for LiDAR / C5</text>
+        <!-- Measured voltage rails badge -->
+        <rect x="148" y="228" width="126" height="64" rx="5" fill="#0d221b" stroke="#2d6e57"/>
+        <text x="211" y="245" text-anchor="middle" fill="#fbbf24" font-size="8" font-family="monospace" font-weight="700">SARADC: 1.8V MAX</text>
+        <text x="211" y="259" text-anchor="middle" fill="#4ade80" font-size="8" font-family="monospace" font-weight="700">UART1-3 / I2C: 3.3V</text>
+        <text x="211" y="273" text-anchor="middle" fill="#9fb0c0" font-size="7" font-family="monospace">5× GPIO · PWM0 · MIPI DSI</text>
+        <text x="211" y="285" text-anchor="middle" fill="#f87171" font-size="7" font-family="monospace">TTYFIQ0 RESERVED CONSOLE</text>`;
+    }
+
+    // Draw external target module block on the right (x=408..532) when wiring is active
+    const presetInfo = PRESETS[state.activePreset];
+    const allVisualWires = [];
+    state.wires.forEach((w, i) => {
+      const p = b.pins.find((x) => x.name === w.pin);
+      if (p) {
+        const row = wiredMap.get(p.name);
+        allVisualWires.push({
+          pin: p,
+          label: w.ext || w.signal.slice(0, 8),
+          color: row && row.status !== 'OK' ? '#ef4444' : (w.color || '#38bdf8'),
+          fault: Boolean(row && row.status !== 'OK'),
+          mv: w.voltage_mv
+        });
+      }
+    });
+    state.railWires.forEach((rw) => {
+      const p = b.pins.find((x) => x.name === rw.pin);
+      if (p) allVisualWires.push({ pin: p, label: rw.ext, color: rw.color, fault: false, mv: p.maxMv });
+    });
+
+    const targetBoxX = 418, targetBoxW = 112;
+    const hasFault = !rep.ok && state.wires.length > 0;
+    const targetTitle = (presetInfo && presetInfo.board === b.slug) ? presetInfo.targetLabel : (isRk ? 'External Buses' : 'External Target');
+    markup += `
+      <rect x="${targetBoxX}" y="42" width="${targetBoxW}" height="248" rx="9" fill="${hasFault ? '#2a1215' : '#182028'}" stroke="${hasFault ? '#ef4444' : '#3a4654'}" stroke-width="1.6"/>
+      <text x="${targetBoxX + targetBoxW / 2}" y="60" text-anchor="middle" fill="${hasFault ? '#fca5a5' : '#e2eaf2'}" font-size="8.2" font-family="monospace" font-weight="700">${escHtml(targetTitle.slice(0, 18))}</text>
+      <line x1="${targetBoxX + 10}" y1="68" x2="${targetBoxX + targetBoxW - 10}" y2="68" stroke="${hasFault ? '#7f1d1d' : '#2e3a46'}"/>`;
+
+    // Render target terminal blocks and jumper wires
+    const wireLayer = [];
+    allVisualWires.forEach((vw, idx) => {
+      const ty = 86 + idx * 34;
+      const p = vw.pin;
+      const py = 54 + p.idx * 36 + 7;
+      const isLeft = p.side === 'left';
+      const sx = isLeft ? pcbX + 6 : pcbX + pcbW - 6;
+      const tx = targetBoxX;
+      // Route wire smoothly around PCB edge without obscuring center text
+      let pathD;
+      if (!isLeft) {
+        const mx = (sx + tx) / 2;
+        pathD = `M ${sx} ${py} C ${mx} ${py}, ${mx} ${ty}, ${tx} ${ty}`;
+      } else {
+        // Route cleanly below PCB bottom to target on right
+        const dropY = 314 - idx * 3;
+        pathD = `M ${sx} ${py} C 92 ${py}, 92 ${dropY}, 212 ${dropY} S 388 ${ty}, ${tx} ${ty}`;
+      }
+      wireLayer.push(`<path class="${vw.fault ? 'fault-arc' : ''}" d="${pathD}" fill="none" stroke="${vw.color}" stroke-width="${vw.fault ? 3 : 2.2}" stroke-linecap="round" stroke-dasharray="${vw.fault ? '6 3' : ''}"/>`);
+      wireLayer.push(`<circle cx="${tx}" cy="${ty}" r="3.6" fill="${vw.color}" stroke="#0b1015" stroke-width="1"/>`);
+      wireLayer.push(`<text x="${tx + 10}" y="${ty + 3}" fill="${vw.fault ? '#fca5a5' : '#cbd5e1'}" font-size="8.2" font-family="monospace" font-weight="600">${escHtml(vw.label)} (${(vw.mv / 1000).toFixed(1)}V)</text>`);
+    });
+
+    if (hasFault && rep.first_violation) {
+      markup += `<rect x="${targetBoxX + 8}" y="236" width="${targetBoxW - 16}" height="44" rx="5" fill="#7f1d1d" stroke="#ef4444"/>
+        <text x="${targetBoxX + targetBoxW / 2}" y="254" text-anchor="middle" fill="#fff" font-size="8" font-family="monospace" font-weight="700">VETO LOCKED</text>
+        <text x="${targetBoxX + targetBoxW / 2}" y="269" text-anchor="middle" fill="#fecaca" font-size="7.2" font-family="monospace">${escHtml(rep.first_violation.pin)} max ${(rep.first_violation.pin_max_mv || 0) / 1000}V</text>`;
+    } else {
+      markup += `<rect x="${targetBoxX + 8}" y="244" width="${targetBoxW - 16}" height="34" rx="5" fill="#102a1f" stroke="#22c55e"/>
+        <text x="${targetBoxX + targetBoxW / 2}" y="264" text-anchor="middle" fill="#86efac" font-size="8" font-family="monospace" font-weight="700">SAFE · ${state.wires.length} WIRES</text>`;
+    }
+
+    markup += `<g id="wireLayer">${wireLayer.join('')}</g><g id="pinsLayer"></g>`;
+    svg.innerHTML = markup;
+
+    // Populate interactive pin pads + half-moon castellated rings
+    const layer = $('pinsLayer');
+    b.pins.forEach((p) => {
+      const y = 54 + p.idx * 36;
+      const isLeft = p.side === 'left';
+      const padX = isLeft ? pcbX - 8 : pcbX + pcbW - 10;
+      const lblX = isLeft ? 8 : pcbX + pcbW + 14;
+      const lblW = isRk ? 84 : 82;
+      const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? state.pinLevels[p.name] : null;
+      const isFault = faultPins.has(p.name);
+      const padFill = isFault ? '#ef4444' : (p.name === '5V' ? '#dc2626' : (p.name === 'GND' ? '#52525b' : (p.name === '3V3' ? '#ea580c' : (p.maxMv === 1800 ? '#f59e0b' : 'url(#goldPad)'))));
+      const lvlColor = lvl === 1 ? '#22c55e' : (lvl === 0 ? '#64748b' : '#11161b');
+
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'pin-hit' + (state.selectedPin === p.name ? ' selected' : '') + (isFault ? ' fault' : ''));
+      g.setAttribute('data-pin', p.name);
+      g.setAttribute('tabindex', '0');
+      g.setAttribute('role', 'button');
+      g.setAttribute('aria-label', `${p.name} ${p.alias || ''} max ${p.maxMv} mV`);
+      const shortTxt = isRk ? p.name.replace('SARADC_', 'ADC').replace('UART', 'U').replace('TTYFIQ0_', 'FIQ_') : (p.name + (p.gpio !== null ? (p.holdNote ? '·HOLD' : '·G' + p.gpio) : ''));
+      g.innerHTML =
+        (isFault ? `<circle class="fault-arc" cx="${padX + 9}" cy="${y + 7}" r="12" fill="none" stroke="#ef4444" stroke-width="2"/>` : '') +
+        `<rect class="pin-pad" x="${padX}" y="${y}" width="18" height="14" rx="4" fill="${padFill}" stroke="#14191f" stroke-width="0.8"/>` +
+        `<circle cx="${padX + 9}" cy="${y + 7}" r="3.4" fill="${lvlColor}"/>` +
+        `<rect class="pin-label-bg" x="${lblX}" y="${y - 3}" width="${lblW}" height="20" rx="5" fill="#fffdf8" stroke="${p.maxMv === 1800 || p.holdNote ? '#f59e0b' : '#ded6c8'}"/>` +
+        `<text class="pin-label-txt" x="${lblX + lblW / 2}" y="${y + 10.5}" text-anchor="middle" font-size="8.8" font-family="monospace" font-weight="700" fill="#1e2328">${escHtml(shortTxt)}</text>`;
+      const activatePin = () => { state.selectedPin = p.name; renderBoardSvg(); renderPinCard(); };
+      g.addEventListener('click', activatePin);
+      g.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activatePin(); }
+      });
+      layer.appendChild(g);
+    });
+  }
+
+  function renderPinCard() {
+    const b = curBoard();
+    const p = b.pins.find((x) => x.name === state.selectedPin) || b.pins[0];
+    state.selectedPin = p.name;
+    $('pinCardTitle').textContent = `${p.name} · ${p.alias || (p.gpio !== null ? 'GPIO' + p.gpio : 'RAIL')}`;
+    const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? state.pinLevels[p.name] : null;
+    const pill = $('pinLevelPill');
+    if (lvl === 1) { pill.className = 'pill ok'; pill.textContent = 'HIGH (1)'; }
+    else if (lvl === 0) { pill.className = 'pill'; pill.textContent = 'LOW (0)'; }
+    else if (p.maxMv === 1800) { pill.className = 'pill warn'; pill.textContent = '1.8V MAX'; }
+    else { pill.className = 'pill'; pill.textContent = p.rail ? `${p.maxMv / 1000}V rail` : `${(p.maxMv / 1000).toFixed(1)}V max`; }
+    $('pinCardRole').textContent = `${p.role} · ${p.note}`;
+    $('pinCardSafety').textContent = p.holdNote
+      ? (state.lang === 'zh' ? '核查挂起（HOLD）：Seeed 原理图标注 D3=GPIO7（GPIO26 为电池检测使能），当前固件用 GPIO26，实测核定修订前暂停第四路探针签收。' : p.holdNote)
+      : p.reserved
+      ? (state.lang === 'zh' ? '系统保留总线：内核调试/USB 专用，禁止业务复用。' : 'Reserved bus: kernel debug or USB OTG — blocked from user wiring.')
+      : p.maxMv === 1800
+        ? (state.lang === 'zh' ? '混压硬护栏：此脚仅耐压 1.8V（10-bit SARADC），严禁接入 3.3V 或 5V 信号。' : 'Mixed-voltage guardrail: 1.8V max SARADC input — 3.3V or 5V triggers VETO_OVERVOLTAGE.')
+        : p.name === '5V'
+          ? (state.lang === 'zh' ? '防呆告警：5V 电源轨严禁直连 D0–D10（3.3V IO 上限）。' : 'Guardrail: 5V VBUS rail — never wire directly to 3.3V IO pins.')
+          : p.strapping
+            ? (state.lang === 'zh' ? '电气与启动护栏：上限 3.3V；上电采样脚，禁止外部强拉改变启动模式。' : 'Guardrail: 3.3V max · boot strapping pin — avoid external pulls during reset.')
+            : (state.lang === 'zh' ? `电气护栏：上限 ${(p.maxMv / 1000).toFixed(1)}V，与 simbot-core::pin_check 逐条同源。` : `Guardrail: ${(p.maxMv / 1000).toFixed(1)}V max · synchronized with simbot-core::pin_check.`);
+    $('pinCliHint').textContent = p.role.startsWith('pwm_probe')
+      ? 'simbot pwm-check capture.vcd --spec bridge.toml'
+      : `simbot pin-check wiring.toml  # board=${b.slug}`;
+    $('sim5vVetoBtn').textContent = p.maxMv === 1800
+      ? (state.lang === 'zh' ? '3.3V→1.8V 拦截' : '3.3V→1.8V Veto')
+      : (state.lang === 'zh' ? '5V 过压演练' : '5V Veto Demo');
+  }
+
+  function renderWiringUI() {
+    const b = curBoard();
+    const rep = evaluateWiring(b.slug, state.wires);
+    state.wiringReport = rep;
+
+    const pill = $('wiringVerdictPill');
+    pill.textContent = rep.verdict;
+    pill.className = 'pill ' + (rep.ok ? 'ok' : (rep.verdict === 'HOLD_NO_WIRES' ? 'warn' : 'err'));
+
+    $('wiringVerdictDetail').textContent = `Board: ${b.slug} · Verdict: ${rep.verdict} · wires: ${rep.wire_count}` +
+      (rep.first_violation ? ` · first violation: ${rep.first_violation.pin} (${rep.first_violation.voltage_mv} mV)` : '');
+
+    // Compact summary in right-side card
+    $('wiringMiniList').innerHTML = rep.rows.length
+      ? rep.rows.map((r) => {
+          const badge = r.status === 'OK' ? '<span style="color:var(--ok)">OK</span>' : `<span style="color:var(--err);font-weight:700">${escHtml(r.status)}</span>`;
+          return `<div><code>${escHtml(r.wire.signal)}</code> → <code>${escHtml(r.wire.pin)}</code> (${Number(r.wire.voltage_mv)}mV) · ${badge}</div>`;
+        }).join('')
+      : '<div>No wires declared yet.</div>';
+
+    // Populate add-wire pin dropdown for current board
+    const sel = $('wfPin');
+    const prev = sel.value;
+    sel.innerHTML = b.pins.filter((p) => !p.rail).map((p) =>
+      `<option value="${escHtml(p.name)}">${escHtml(p.name)} (max ${p.maxMv}mV)</option>`
+    ).join('');
+    if (prev && b.pins.some((p) => p.name === prev)) sel.value = prev;
+
+    // Detailed wiring table inside Toolbox
+    $('wiringTbody').innerHTML = rep.rows.map((r, idx) => {
+      const lim = r.pinSpec ? `${r.pinSpec.maxMv} mV` : '—';
+      const st = r.status === 'OK'
+        ? '<span class="pill ok">PASS</span>'
+        : `<span class="pill err">${escHtml(r.status)}</span>`;
+      return `<tr>
+        <td><code>${escHtml(r.wire.signal)}</code></td>
+        <td><code>${escHtml(r.wire.pin)}</code></td>
+        <td><code>${escHtml(r.wire.role)}</code></td>
+        <td><code>${Number(r.wire.voltage_mv)} mV</code></td>
+        <td><code>${lim}</code></td>
+        <td>${st}${r.reason ? ` <span style="font-size:.73rem;color:var(--err)">${escHtml(r.reason)}</span>` : ''}</td>
+        <td><button type="button" class="btn sm" data-del-wire="${idx}">×</button></td>
+      </tr>`;
+    }).join('');
+    $('wiringTbody').querySelectorAll('[data-del-wire]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.getAttribute('data-del-wire'));
+        state.wires.splice(i, 1);
+        renderWiringUI();
+        renderBoardSvg();
+        renderOledCanvas();
+      });
+    });
+
+    $('wiringTomlPreview').textContent = exportWiringToml();
+  }
+
+  function applyWiringPreset(id) {
+    const pr = PRESETS[id];
+    if (!pr) return null;
+    state.activePreset = id;
+    if (pr.board !== state.boardSlug) selectBoard(pr.board, true);
+    state.wires = pr.wires.map((w) => ({ ...w }));
+    state.railWires = pr.railWires.map((w) => ({ ...w }));
+    state.oledMode = pr.oledMode || 'live';
+    const ps = $('presetSelect');
+    if (ps) ps.value = id;
+    document.querySelectorAll('[data-oled-mode]').forEach((b) => b.classList.toggle('active', b.getAttribute('data-oled-mode') === state.oledMode));
+    renderWiringUI();
+    renderBoardSvg();
+    renderOledCanvas();
+    if (state.wiringReport && !state.wiringReport.ok && state.wiringReport.first_violation) {
+      const fv = state.wiringReport.first_violation;
+      showAlert(
+        state.lang === 'zh'
+          ? `硬件防烧否决 [${fv.verdict}]：${fv.signal} (${fv.voltage_mv} mV) 超过 ${fv.pin} 耐压上限 (${fv.pin_max_mv} mV)，已锁定禁止放行。`
+          : `Hardware Veto [${fv.verdict}]: ${fv.signal} (${fv.voltage_mv} mV) exceeds ${fv.pin} limit (${fv.pin_max_mv} mV). Output locked.`,
+        'err'
+      );
+    } else {
+      showAlert('', false);
+    }
+    log(`wiring_preset(${id}) -> ${state.wiringReport.verdict}`);
+    return state.wiringReport;
+  }
+
+  function selectBoard(slug, keepWires) {
+    if (!BOARDS[slug]) return null;
+    state.boardSlug = slug;
+    const b = curBoard();
+    state.selectedPin = b.pins[0].name;
+    document.querySelectorAll('[data-board]').forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-board') === slug));
+    $('boardTitle').textContent = b.title;
+    $('twinMeta').textContent = state.lang === 'zh' ? b.metaZh : b.metaEn;
+    $('oledDock').style.display = b.hasOled ? 'flex' : 'none';
+    $('quickRpcRow').style.display = (b.slug === 'xiao-esp32c5' && state.connected) ? 'flex' : 'none';
+    $('gpioMatrixTitle').textContent = `${b.pins.length}-Pin Electrical Limits (${b.slug})`;
+    if (!keepWires) {
+      const defPreset = slug === 'hd-rk3506-evb' ? 'rk3506_gateway' : 'oled_i2c';
+      applyWiringPreset(defPreset);
+    } else {
+      renderWiringUI();
+      renderBoardSvg();
+      renderOledCanvas();
+    }
+    renderPinCard();
+    renderGpioTable();
+    return b.slug;
+  }
+
+  function simulateOvervoltageCheck(pinName) {
+    const b = curBoard();
+    const targetName = pinName && !['5V', 'GND', '3V3'].includes(pinName) ? pinName : b.pins.find((p) => !p.rail && !p.reserved).name;
+    const p = b.pins.find((x) => x.name === targetName) || b.pins[0];
+    const appliedMv = p.maxMv === 1800 ? 3300 : 5000;
+    const appliedV = (appliedMv / 1000).toFixed(1);
+    const maxV = (p.maxMv / 1000).toFixed(1);
+    // Inject into active wiring so board SVG + OLED reflect the exact fault visually
+    state.wires = [{ signal: `TEST_${appliedV}V`, pin: p.name, role: p.caps[0] || 'digital_in', voltage_mv: appliedMv, pulls_at_boot: false, color: '#ef4444', ext: `${appliedV}V IN` }];
+    state.railWires = [];
+    state.oledMode = 'veto';
+    renderWiringUI();
+    renderBoardSvg();
+    renderOledCanvas();
+    const msg = state.lang === 'zh'
+      ? `防呆否决 [VETO_OVERVOLTAGE]：${appliedV}V 严禁直连 ${p.name} (${p.alias || ''})，该脚上限 ${maxV}V；离线复核：simbot pin-check wiring.toml`
+      : `VETO_OVERVOLTAGE: ${appliedV}V exceeds ${maxV}V max on ${p.name} (${p.alias || ''}). Verify offline with: simbot pin-check wiring.toml`;
+    showAlert(msg, 'err');
+    log(`pin_guardrail_demo(${b.slug}:${p.name} @ ${appliedV}V) -> VETO_OVERVOLTAGE`);
+    return { ok: false, verdict: 'VETO_OVERVOLTAGE', board: b.slug, pin: p.name, gpio: p.gpio, applied_v: Number(appliedV), max_v: Number(maxV) };
+  }
+
+  function renderGpioTable() {
+    const b = curBoard();
+    $('gpioTbody').innerHTML = b.pins.map((p) => {
+      const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? (state.pinLevels[p.name] ? 'HIGH (1)' : 'LOW (0)') : '—';
+      const mvTag = p.maxMv === 1800 ? '<span class="pill warn">1800 mV</span>' : `<code>${p.maxMv} mV</code>`;
+      return `<tr><td><code>${escHtml(p.name)}</code></td><td><code>${escHtml(p.alias || '—')}</code></td><td><code>${lvl}</code></td><td>${mvTag}</td><td>${escHtml(p.role)}</td><td>${escHtml(p.note)}</td></tr>`;
+    }).join('');
   }
 
   function applyLang() {
@@ -508,6 +1359,8 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       const k = el.getAttribute('data-i18n');
       if (dict[k]) el.textContent = dict[k];
     });
+    const b = curBoard();
+    $('twinMeta').textContent = state.lang === 'zh' ? b.metaZh : b.metaEn;
     $('langBtn').textContent = dict.langSwitch;
     $('connectBtn').textContent = state.connected ? dict.disconnect : dict.connect;
     $('inspectBtn').textContent = dict.inspect;
@@ -515,67 +1368,6 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     else renderLiveState();
     renderTransportBar();
     renderPinCard();
-  }
-
-  function renderPinsSvg() {
-    const layer = $('pinsLayer');
-    layer.innerHTML = '';
-    PINS.forEach((p) => {
-      const y = 50 + p.idx * 36;
-      const isLeft = p.side === 'left';
-      const padX = isLeft ? 106 : 316;
-      const lblX = isLeft ? 16 : 344;
-      const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? state.pinLevels[p.name] : null;
-      const lvlColor = lvl === 1 ? '#22c55e' : (lvl === 0 ? '#64748b' : '#475569');
-      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-      g.setAttribute('class', 'pin-hit' + (state.selectedPin === p.name ? ' selected' : ''));
-      g.setAttribute('data-pin', p.name);
-      g.innerHTML =
-        `<rect class="pin-pad" x="${padX}" y="${y}" width="18" height="14" rx="3" fill="${p.name === '5V' ? '#dc2626' : (p.name === 'GND' ? '#52525b' : (p.name === '3V3' ? '#ea580c' : 'var(--pad)'))}"/>` +
-        `<circle cx="${isLeft ? padX + 9 : padX + 9}" cy="${y + 7}" r="3.2" fill="${lvl !== null ? lvlColor : '#181c20'}"/>` +
-        `<rect class="pin-label-bg" x="${lblX}" y="${y - 3}" width="80" height="20" rx="5" fill="#fffdf8" stroke="#ded6c8"/>` +
-        `<text class="pin-label-txt" x="${lblX + 40}" y="${y + 10.5}" text-anchor="middle" font-size="9.5" font-family="monospace" font-weight="700" fill="#1e2328">${p.name}${p.gpio !== null ? ' · G' + p.gpio : ''}</text>`;
-      g.addEventListener('click', () => { state.selectedPin = p.name; renderPinsSvg(); renderPinCard(); });
-      layer.appendChild(g);
-    });
-  }
-
-  function renderPinCard() {
-    const p = PINS.find((x) => x.name === state.selectedPin) || PINS[0];
-    $('pinCardTitle').textContent = p.gpio !== null ? `${p.name} · GPIO${p.gpio}` : `${p.name} · Power Rail`;
-    const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? state.pinLevels[p.name] : null;
-    const pill = $('pinLevelPill');
-    if (lvl === 1) { pill.className = 'pill ok'; pill.textContent = 'HIGH (1)'; }
-    else if (lvl === 0) { pill.className = 'pill'; pill.textContent = 'LOW (0)'; }
-    else { pill.className = 'pill'; pill.textContent = p.gpio === null ? `${p.maxV}V rail` : 'level: unknown'; }
-    $('pinCardRole').textContent = `${p.role} · ${p.note}`;
-    $('pinCardSafety').textContent = p.name === '5V'
-      ? (state.lang === 'zh' ? '防呆告警：5V 电源轨严禁直连 D0–D10（3.3V IO 上限）' : 'Guardrail: 5V VBUS rail — never wire directly to D0-D10 (3.3V max).')
-      : p.strapping
-        ? (state.lang === 'zh' ? `电气与启动护栏：上限 ${p.maxV}V；上电采样脚，禁止外部强拉改变启动模式` : `Guardrail: ${p.maxV}V max · ESP32-C5 strapping pin — avoid external pulls during reset`)
-        : (state.lang === 'zh' ? `电气护栏：上限 ${p.maxV}V，与 simbot-core::pin_check 同源` : `Guardrail: ${p.maxV}V max · synchronized with simbot-core::pin_check`);
-    $('pinCliHint').textContent = p.role.startsWith('pwm_probe')
-      ? 'simbot pwm-check capture.vcd --spec bridge.toml'
-      : 'simbot pin-check --list-boards';
-  }
-
-  function simulateOvervoltageCheck(pinName) {
-    const targetName = pinName && pinName !== '5V' && pinName !== 'GND' && pinName !== '3V3' ? pinName : (state.selectedPin && state.selectedPin.startsWith('D') ? state.selectedPin : 'D0');
-    const p = PINS.find((x) => x.name === targetName) || PINS[0];
-    const msg = state.lang === 'zh'
-      ? `防呆否决 [VETO_OVER_VOLTAGE]：5.0V 严禁直连 ${p.name} (GPIO${p.gpio})，该脚上限 ${p.maxV}V；离线复核：simbot pin-check examples/pins/xiao_c5_5v_veto.toml`
-      : `VETO_OVER_VOLTAGE: 5.0V exceeds ${p.maxV}V max on ${p.name} (GPIO${p.gpio}). Offline check: simbot pin-check examples/pins/xiao_c5_5v_veto.toml`;
-    showAlert(msg, true);
-    log(`pin_guardrail_demo(${p.name} @ 5.0V) -> VETO_OVER_VOLTAGE`);
-    return { ok: false, verdict: 'VETO_OVER_VOLTAGE', pin: p.name, gpio: p.gpio, applied_v: 5.0, max_v: p.maxV };
-  }
-
-  function renderGpioTable() {
-    const tb = $('gpioTbody');
-    tb.innerHTML = PINS.map((p) => {
-      const lvl = p.gpio !== null && state.pinLevels[p.name] !== undefined ? (state.pinLevels[p.name] ? 'HIGH (1)' : 'LOW (0)') : '—';
-      return `<tr><td><code>${p.name}</code></td><td><code>${p.gpio !== null ? 'GPIO' + p.gpio : 'RAIL'}</code></td><td><code>${lvl}</code></td><td>${p.role}</td><td>${p.note}</td></tr>`;
-    }).join('');
   }
 
   function renderLiveState() {
@@ -589,22 +1381,23 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     $('slotPill').textContent = l.active_slot ? `slot: ${l.active_slot}` : 'slot: unknown';
     $('powerPill').textContent = l.usb_present === true ? 'USB SOF awake' : (l.usb_present === false ? 'Battery' : 'power: unknown');
     $('powerPill').className = 'pill' + (l.usb_present ? ' ok' : '');
-    $('chipFwSvg').textContent = l.firmware ? l.firmware.replace('simbot-rust-monitor/', '') : 'fw: unknown';
-    $('oledHdr').textContent = l.usb_present ? `SIMBOT C5 USB ${vStr}` : `SIMBOT C5 · ${vStr}`;
-    $('oledL0').textContent = l.wifi_connected ? `STA: ${(l.wifi_ssid || '').slice(0, 12)} ${l.wifi_rssi ?? ''}dBm` : `LINK: ${state.connected ? state.transport.toUpperCase() : 'IDLE'}`;
-    $('oledL1').textContent = `NODE: ${(l.node_id || 'UNCLAIMED').slice(0, 16)}`;
-    $('oledL2').textContent = `T:${tStr} PROBE:${(l.last_probe_verdict || 'READY').slice(0, 10)}`;
-    $('boardLed').setAttribute('fill', state.connected ? '#22c55e' : '#3a424a');
+    const fwEl = $('chipFwSvg');
+    if (fwEl && state.boardSlug === 'xiao-esp32c5') {
+      fwEl.textContent = l.firmware ? l.firmware.replace('simbot-rust-monitor/', '') : 'fw: standby';
+    }
+    const led = $('boardLed');
+    if (led) led.setAttribute('fill', state.connected ? '#22c55e' : '#3a424a');
 
     if (state.connected) {
       $('healthDot').className = 'dot ok';
       $('statusSentence').textContent =
         `${state.lang === 'zh' ? '已连接' : 'Connected'} (${state.transport}) · ${l.firmware || 'simbot-c5'} · ${vStr} · ${tStr}`;
+      $('quickRpcRow').style.display = state.boardSlug === 'xiao-esp32c5' ? 'flex' : 'none';
     } else {
       $('healthDot').className = 'dot';
+      $('quickRpcRow').style.display = 'none';
     }
 
-    // Drift check when cloud firmware expectation is provided (e.g. embedded in /admin)
     const dp = $('driftPill');
     if (state.cloudExpectedFirmware && l.firmware) {
       dp.style.display = 'inline-flex';
@@ -622,6 +1415,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     } else {
       dp.style.display = 'none';
     }
+    renderOledCanvas();
   }
 
   function applyRpcPayload(data) {
@@ -638,6 +1432,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     if (typeof data.next_slot === 'string') l.next_slot = data.next_slot;
     if (typeof data.gate === 'string') l.gate = data.gate;
     if (typeof data.oled_view === 'string') l.oled_view = data.oled_view;
+    if (typeof data.oled_fb_b64 === 'string') l.oled_fb_b64 = data.oled_fb_b64;
     if (typeof data.node_id === 'string') l.node_id = data.node_id;
     if (typeof data.last_probe_verdict === 'string') l.last_probe_verdict = data.last_probe_verdict;
     if (typeof data.verdict === 'string') l.last_probe_verdict = data.verdict;
@@ -652,7 +1447,13 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     }
     if (data.verb === 'probe.vcd' && typeof data.vcd === 'string') {
       state.lastVcd = data.vcd;
-      state.lastVcdMeta = { verdict: data.verdict || l.last_probe_verdict || 'UNKNOWN', edges: data.edges ?? 0, minDbNs: data.min_deadband_ns ?? 0 };
+      state.lastVcdMeta = {
+        verdict: data.verdict || l.last_probe_verdict || 'UNKNOWN',
+        edges: data.edges ?? 0,
+        minDbNs: data.min_deadband_ns ?? 0,
+        firstViolationNs: typeof data.first_violation_ns === 'number' ? data.first_violation_ns : null,
+        maxNs: 1
+      };
       $('btnDownloadVcd').disabled = !state.lastVcd;
       renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
     }
@@ -686,26 +1487,24 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
 
     if (Array.isArray(d.pins)) {
       d.pins.forEach((p) => { state.pinLevels[p.name] = p.level; });
-      renderPinsSvg();
+      renderBoardSvg();
       renderPinCard();
       renderGpioTable();
     }
   }
 
+  // --- 4-Ch PWM Scope with Dual Cursors (T1/T2/Δt) & First-Violation Highlight ---
   function renderVcdWaveform(vcdText, verdict, edges, minDbNs) {
-    $('scopeVerdictLine').textContent = `Verdict: ${verdict} · edges: ${edges} · min_deadband_ns: ${minDbNs} · physical_acceptance: not_evaluated`;
     const names = {};
     const series = { UH: [], UL: [], VH: [], VL: [] };
-    let t = 0;
-    let maxT = 1;
-    let timescaleNs = 1;
+    let t = 0, maxT = 1, timescaleNs = 1;
     vcdText.split(/\r?\n/).forEach((raw) => {
       const line = raw.trim();
       if (!line) return;
       if (line.startsWith('$timescale')) {
         if (line.includes('1us')) timescaleNs = 1000;
-        else if (line.includes('10ns')) timescaleNs = 10;
         else if (line.includes('100ns')) timescaleNs = 100;
+        else if (line.includes('10ns')) timescaleNs = 10;
         else timescaleNs = 1;
       } else if (line.startsWith('$var')) {
         const m = line.match(/\$var\s+\w+\s+\d+\s+(\S+)\s+(\S+)/);
@@ -719,6 +1518,45 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         if (sig && series[sig]) series[sig].push([t, line[0] === '1' ? 1 : 0]);
       }
     });
+
+    const maxNs = maxT * timescaleNs;
+    state.lastVcdMeta.maxNs = maxNs;
+
+    // Detect U-phase deadband & any short-deadband (<500ns) or shoot-through (UH=1 && UL=1) intervals
+    const deadbands = [];
+    let detectedFirstViolationNs = state.lastVcdMeta.firstViolationNs;
+    if (series.UH.length && series.UL.length) {
+      const evMap = new Map();
+      series.UH.forEach(([ts, v]) => { const e = evMap.get(ts) || {}; e.uh = v; evMap.set(ts, e); });
+      series.UL.forEach(([ts, v]) => { const e = evMap.get(ts) || {}; e.ul = v; evMap.set(ts, e); });
+      const times = Array.from(evMap.keys()).sort((a, b) => a - b);
+      let uh = series.UH[0][1], ul = series.UL[0][1];
+      let prevActive = null;
+      for (let idx = 0; idx < times.length; idx++) {
+        const ts = times[idx];
+        const e = evMap.get(ts);
+        if (e.uh !== undefined) uh = e.uh;
+        if (e.ul !== undefined) ul = e.ul;
+        const nextTs = idx + 1 < times.length ? times[idx + 1] : maxT;
+        const durNs = (nextTs - ts) * timescaleNs;
+        if (uh === 1 && ul === 1 && nextTs > ts) {
+          deadbands.push({ start: ts, end: nextTs, durNs, bad: true });
+          if (detectedFirstViolationNs === null) detectedFirstViolationNs = ts * timescaleNs;
+        } else if (uh === 0 && ul === 0 && nextTs > ts && prevActive !== null && idx + 1 < times.length) {
+          const isShort = durNs < 500;
+          deadbands.push({ start: ts, end: nextTs, durNs, bad: isShort });
+          if (isShort && detectedFirstViolationNs === null) detectedFirstViolationNs = nextTs * timescaleNs;
+        }
+        if (uh === 1 && ul === 0) prevActive = 'UH';
+        else if (uh === 0 && ul === 1) prevActive = 'UL';
+      }
+    }
+    state.lastVcdMeta.firstViolationNs = detectedFirstViolationNs;
+    $('btnJumpViolation').disabled = detectedFirstViolationNs === null;
+    $('scopeVerdictLine').textContent = `Verdict: ${verdict} · edges: ${edges} · min_deadband_ns: ${minDbNs}` +
+      (detectedFirstViolationNs !== null ? ` · first_violation_ns: ${detectedFirstViolationNs}` : '') +
+      ` · physical_acceptance: not_evaluated`;
+
     const zoom = Math.max(1, state.scopeZoom || 1);
     const spanT = maxT / zoom;
     const winStart = Math.max(0, Math.min(maxT - spanT, (state.scopePanPct / 100) * Math.max(0, maxT - spanT)));
@@ -732,38 +1570,30 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     const mapX = (ts) => x0 + Math.max(0, Math.min(w, ((ts - winStart) / Math.max(1e-6, spanT)) * w));
 
     let svg = '';
-    // Time-axis ruler grid (0%, 25%, 50%, 75%, 100%)
     for (let k = 0; k <= 4; k++) {
       const gx = x0 + (w * k) / 4;
       const gt = winStart + (spanT * k) / 4;
-      svg += `<line x1="${gx.toFixed(1)}" y1="16" x2="${gx.toFixed(1)}" y2="146" stroke="#18242e" stroke-width="1" stroke-dasharray="2 3"/>`;
-      svg += `<text x="${gx.toFixed(1)}" y="160" text-anchor="${k === 0 ? 'start' : (k === 4 ? 'end' : 'middle')}" fill="#82a596" font-size="9" font-family="monospace">${toUs(gt)} µs</text>`;
+      svg += `<line x1="${gx.toFixed(1)}" y1="16" x2="${gx.toFixed(1)}" y2="152" stroke="#18242e" stroke-width="1" stroke-dasharray="2 3"/>`;
+      svg += `<text x="${gx.toFixed(1)}" y="168" text-anchor="${k === 0 ? 'start' : (k === 4 ? 'end' : 'middle')}" fill="#82a596" font-size="9" font-family="monospace">${toUs(gt)} µs</text>`;
     }
 
-    // Highlight U-phase safe-off / deadband blanking intervals where both UH=0 and UL=0
-    if (series.UH.length && series.UL.length) {
-      const evMap = new Map();
-      series.UH.forEach(([ts, v]) => { const e = evMap.get(ts) || {}; e.uh = v; evMap.set(ts, e); });
-      series.UL.forEach(([ts, v]) => { const e = evMap.get(ts) || {}; e.ul = v; evMap.set(ts, e); });
-      const times = Array.from(evMap.keys()).sort((a, b) => a - b);
-      let uh = series.UH[0][1], ul = series.UL[0][1];
-      for (let idx = 0; idx < times.length; idx++) {
-        const ts = times[idx];
-        const e = evMap.get(ts);
-        if (e.uh !== undefined) uh = e.uh;
-        if (e.ul !== undefined) ul = e.ul;
-        const nextTs = idx + 1 < times.length ? times[idx + 1] : maxT;
-        if (uh === 0 && ul === 0 && nextTs > ts && nextTs >= winStart && ts <= winEnd) {
-          const rx1 = mapX(Math.max(ts, winStart));
-          const rx2 = mapX(Math.min(nextTs, winEnd));
-          const rw = Math.max(2.5, rx2 - rx1);
-          svg += `<rect x="${rx1.toFixed(1)}" y="18" width="${rw.toFixed(1)}" height="58" fill="rgba(74,222,128,0.16)" stroke="rgba(74,222,128,0.45)" stroke-width="0.8"/>`;
-        }
+    // Deadband / violation shading
+    deadbands.forEach((db) => {
+      if (db.end < winStart || db.start > winEnd) return;
+      const rx1 = mapX(Math.max(db.start, winStart));
+      const rx2 = mapX(Math.min(db.end, winEnd));
+      const rw = Math.max(3, rx2 - rx1);
+      const fill = db.bad ? 'rgba(239,68,68,0.28)' : 'rgba(74,222,128,0.16)';
+      const stroke = db.bad ? '#ef4444' : 'rgba(74,222,128,0.5)';
+      svg += `<rect x="${rx1.toFixed(1)}" y="18" width="${rw.toFixed(1)}" height="62" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`;
+      if (rw >= 24 || db.bad) {
+        svg += `<text x="${(rx1 + rw / 2).toFixed(1)}" y="13" text-anchor="middle" fill="${db.bad ? '#f87171' : '#86efac'}" font-size="8.5" font-family="monospace" font-weight="700">${db.durNs}ns</text>`;
       }
-    }
+    });
 
+    // Render 4 channels
     order.forEach((sig, i) => {
-      const baseY = 40 + i * 32;
+      const baseY = 44 + i * 32;
       const hiY = baseY - 14;
       svg += `<text x="10" y="${baseY - 2}" fill="${colors[sig]}" font-size="11" font-family="monospace" font-weight="700">${sig}</text>`;
       svg += `<line x1="${x0}" y1="${baseY + 4}" x2="${x0 + w}" y2="${baseY + 4}" stroke="#1f2d38" stroke-width="1"/>`;
@@ -787,7 +1617,73 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         svg += `<path d="${d}" fill="none" stroke="${colors[sig]}" stroke-width="2"/>`;
       }
     });
+
+    // Dual interactive measurement cursors (T1 yellow, T2 cyan)
+    const c1T = winStart + state.cursorT1Frac * spanT;
+    const c2T = winStart + state.cursorT2Frac * spanT;
+    const c1X = x0 + state.cursorT1Frac * w;
+    const c2X = x0 + state.cursorT2Frac * w;
+    svg += `<line x1="${c1X.toFixed(1)}" y1="16" x2="${c1X.toFixed(1)}" y2="152" stroke="#facc15" stroke-width="1.4" stroke-dasharray="4 2"/>`;
+    svg += `<text x="${(c1X + 3).toFixed(1)}" y="26" fill="#facc15" font-size="8.5" font-family="monospace" font-weight="700">T1</text>`;
+    svg += `<line x1="${c2X.toFixed(1)}" y1="16" x2="${c2X.toFixed(1)}" y2="152" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="4 2"/>`;
+    svg += `<text x="${(c2X + 3).toFixed(1)}" y="26" fill="#38bdf8" font-size="8.5" font-family="monospace" font-weight="700">T2</text>`;
+
     $('scopeSvg').innerHTML = svg;
+
+    const t1Ns = Math.round(c1T * timescaleNs);
+    const t2Ns = Math.round(c2T * timescaleNs);
+    const dtNs = Math.abs(t2Ns - t1Ns);
+    const resNote = timescaleNs >= 1000
+      ? '1 µs probe tick — cannot certify 500 ns deadband; use Saleae/PIO 8ns'
+      : (dtNs >= 500 ? '≥ 500ns SAFE (1ns timescale)' : '< 500ns SHORT (1ns timescale)');
+    $('cursorReadout').textContent = `T1: ${(t1Ns / 1000).toFixed(3)} µs · T2: ${(t2Ns / 1000).toFixed(3)} µs · Δt: ${dtNs} ns · ${resNote}`;
+  }
+
+  function loadScopeDemo(kind) {
+    const demo = DEMO_VCDS[kind];
+    if (!demo) return null;
+    state.lastVcd = demo.vcd;
+    state.lastVcdMeta = {
+      verdict: demo.verdict,
+      edges: demo.edges,
+      minDbNs: demo.minDbNs,
+      firstViolationNs: demo.firstViolationNs,
+      maxNs: 35250
+    };
+    state.scopeZoom = 1;
+    state.scopePanPct = 0;
+    $('scopePan').value = '0';
+    $('btnDownloadVcd').disabled = false;
+    $('toolbox').open = true;
+    switchTab('scope');
+    renderVcdWaveform(state.lastVcd, demo.verdict, demo.edges, demo.minDbNs);
+    if (demo.firstViolationNs !== null) jumpToFirstViolation();
+    log(`scope_demo(${kind}) -> ${demo.verdict} (min_db=${demo.minDbNs}ns)`);
+    return { verdict: demo.verdict, minDbNs: demo.minDbNs, firstViolationNs: demo.firstViolationNs };
+  }
+
+  function jumpToFirstViolation() {
+    const fvNs = state.lastVcdMeta.firstViolationNs;
+    const maxNs = state.lastVcdMeta.maxNs || 1;
+    if (fvNs === null || !state.lastVcd) return false;
+    state.scopeZoom = 4;
+    const spanNs = maxNs / state.scopeZoom;
+    const targetStart = Math.max(0, Math.min(maxNs - spanNs, fvNs - spanNs * 0.45));
+    state.scopePanPct = maxNs > spanNs ? (targetStart / (maxNs - spanNs)) * 100 : 0;
+    $('scopePan').value = String(Math.round(state.scopePanPct));
+    // Snap T1 and T2 across the exact violation deadband
+    const winStart = targetStart;
+    state.cursorT1Frac = Math.max(0.05, Math.min(0.9, (fvNs - (state.lastVcdMeta.minDbNs || 200) - winStart) / spanNs));
+    state.cursorT2Frac = Math.max(0.05, Math.min(0.95, (fvNs - winStart) / spanNs));
+    $('cursorT1').value = String(Math.round(state.cursorT1Frac * 1000));
+    $('cursorT2').value = String(Math.round(state.cursorT2Frac * 1000));
+    renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
+    return true;
+  }
+
+  function switchTab(tabName) {
+    document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x.getAttribute('data-tab') === tabName));
+    document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + tabName));
   }
 
   function renderTransportBar() {
@@ -863,12 +1759,12 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     }
     if (state.transport === 'local_cli') {
       if (!state.localProxyAvailable) {
-        showAlert('Local CLI proxy is not running on this origin. Run `simbot ui` locally, or switch to USB Serial.', true);
+        showAlert('Local CLI proxy is not running on this origin. Run `simbot ui` locally, or switch to USB Serial.', 'err');
         return;
       }
       state.selectedPort = $('portSelect').value || state.localPorts[0] || '';
       if (!state.selectedPort) {
-        showAlert('No USB serial device detected. Plug in XIAO-C5 and click Rescan.', true);
+        showAlert('No USB serial device detected. Plug in XIAO-C5 and click Rescan.', 'err');
         return;
       }
       state.connected = true;
@@ -880,7 +1776,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     }
     if (state.transport === 'web_serial') {
       if (!('serial' in navigator)) {
-        showAlert('Web Serial API is not supported in this browser. Use Chrome/Edge or run `simbot ui`.', true);
+        showAlert('Web Serial API is not supported in this browser. Use Chrome/Edge or run `simbot ui`.', 'err');
         return;
       }
       try {
@@ -900,7 +1796,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         await sendRpc('status');
         await sendRpc('board.inspect');
       } catch (e) {
-        showAlert('Web Serial connect failed: ' + e, true);
+        showAlert('Web Serial connect failed: ' + e, 'err');
       }
       return;
     }
@@ -914,7 +1810,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     }
     if (state.transport === 'ble_nus') {
       if (!('bluetooth' in navigator)) {
-        showAlert('Web Bluetooth is not supported in this browser.', true);
+        showAlert('Web Bluetooth is not supported in this browser.', 'err');
         return;
       }
       try {
@@ -937,7 +1833,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         applyLang();
         await sendRpc('status');
       } catch (e) {
-        showAlert('BLE connect failed: ' + e, true);
+        showAlert('BLE connect failed: ' + e, 'err');
       }
     }
   }
@@ -1013,7 +1909,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
             applyLang();
             refreshLocalPorts();
           }
-          showAlert(`USB serial disconnected or busy (${errMsg}). Click Rescan and Connect to recover.`, true);
+          showAlert(`USB serial disconnected or busy (${errMsg}). Click Rescan and Connect to recover.`, 'err');
         }
         return data;
       } catch (e) {
@@ -1021,7 +1917,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         $('inspectBtn').disabled = true;
         $('healthDot').className = 'dot err';
         applyLang();
-        showAlert(`Local CLI proxy unreachable (${e}). Restart \`simbot ui\` and click Connect.`, true);
+        showAlert(`Local CLI proxy unreachable (${e}). Restart \`simbot ui\` and click Connect.`, 'err');
         return { ok: false, error: String(e) };
       }
     }
@@ -1043,7 +1939,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         applyRpcPayload(d);
         return d;
       } catch (e) {
-        showAlert('Wi-Fi LAN request failed (HTTPS mixed-content may block plain HTTP; switch to Local CLI or USB Serial): ' + e, true);
+        showAlert('Wi-Fi LAN request failed (HTTPS mixed-content may block plain HTTP; switch to Local CLI or USB Serial): ' + e, 'err');
         return null;
       }
     }
@@ -1102,6 +1998,17 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       renderTransportBar();
     });
   });
+  document.querySelectorAll('[data-board]').forEach((b) => {
+    b.addEventListener('click', () => selectBoard(b.getAttribute('data-board'), false));
+  });
+  $('presetSelect').addEventListener('change', (ev) => applyWiringPreset(ev.target.value));
+  document.querySelectorAll('[data-oled-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.oledMode = b.getAttribute('data-oled-mode');
+      document.querySelectorAll('[data-oled-mode]').forEach((x) => x.classList.toggle('active', x === b));
+      renderOledCanvas();
+    });
+  });
   $('langBtn').addEventListener('click', () => {
     state.lang = state.lang === 'en' ? 'zh' : 'en';
     localStorage.setItem('simbot_connect_lang', state.lang);
@@ -1110,13 +2017,55 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   $('connectBtn').addEventListener('click', connectActiveTransport);
   $('inspectBtn').addEventListener('click', async () => {
     $('toolbox').open = true;
+    switchTab('board');
     await sendRpc('board.inspect');
+  });
+  $('openWiringTabBtn').addEventListener('click', () => {
+    $('toolbox').open = true;
+    switchTab('wiring');
   });
   $('refreshPortsBtn').addEventListener('click', refreshLocalPorts);
   $('cmdForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const v = $('cmdInput').value.trim() || 'status';
     await sendRpc(v);
+  });
+  $('addWireForm').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const sig = $('wfSignal').value.trim();
+    if (!sig) return;
+    state.wires.push({
+      signal: sig,
+      pin: $('wfPin').value,
+      role: $('wfRole').value,
+      voltage_mv: Number($('wfMv').value) || 0,
+      pulls_at_boot: $('wfBootPull').checked,
+      color: '#38bdf8',
+      ext: sig.slice(0, 8)
+    });
+    $('wfSignal').value = '';
+    renderWiringUI();
+    renderBoardSvg();
+    renderOledCanvas();
+    if (state.wiringReport && !state.wiringReport.ok && state.wiringReport.first_violation) {
+      const fv = state.wiringReport.first_violation;
+      showAlert(`Wiring Veto [${fv.verdict}]: ${fv.signal} on ${fv.pin}`, 'err');
+    } else {
+      showAlert('', false);
+    }
+  });
+  const copyToml = () => {
+    navigator.clipboard?.writeText(exportWiringToml());
+    log('copied wiring.toml');
+  };
+  $('copyTomlQuickBtn').addEventListener('click', copyToml);
+  $('btnCopyWiringToml').addEventListener('click', copyToml);
+  $('btnDownloadWiringToml').addEventListener('click', () => {
+    const blob = new Blob([exportWiringToml()], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${state.boardSlug}-wiring.toml`;
+    a.click();
   });
   $('copyCliBtn').addEventListener('click', () => {
     const v = $('cmdInput').value.trim() || 'status';
@@ -1139,11 +2088,39 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     state.scopePanPct = Number(ev.target.value) || 0;
     if (state.lastVcd) renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
   });
+  $('cursorT1').addEventListener('input', (ev) => {
+    state.cursorT1Frac = (Number(ev.target.value) || 0) / 1000;
+    if (state.lastVcd) renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
+  });
+  $('cursorT2').addEventListener('input', (ev) => {
+    state.cursorT2Frac = (Number(ev.target.value) || 0) / 1000;
+    if (state.lastVcd) renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
+  });
+  $('scopeSvg').addEventListener('click', (ev) => {
+    if (!state.lastVcd) return;
+    const rect = $('scopeSvg').getBoundingClientRect();
+    const relX = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 640;
+    const frac = Math.max(0, Math.min(1, (relX - 56) / 568));
+    if (state.cursorActive === 'T1') {
+      state.cursorT1Frac = frac;
+      $('cursorT1').value = String(Math.round(frac * 1000));
+      state.cursorActive = 'T2';
+    } else {
+      state.cursorT2Frac = frac;
+      $('cursorT2').value = String(Math.round(frac * 1000));
+      state.cursorActive = 'T1';
+    }
+    renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
+  });
+  $('btnScopeDemoPass').addEventListener('click', () => loadScopeDemo('pass_750ns'));
+  $('btnScopeDemoVeto').addEventListener('click', () => loadScopeDemo('veto_200ns'));
+  $('btnJumpViolation').addEventListener('click', jumpToFirstViolation);
+
   if ('serial' in navigator && typeof navigator.serial.addEventListener === 'function') {
     navigator.serial.addEventListener('disconnect', () => {
       if (state.transport === 'web_serial' && state.connected) {
         disconnectAll();
-        showAlert(state.lang === 'zh' ? '检测到 USB 串口热拔出，已安全断开；重新插入后点击「连接设备」。' : 'USB serial device unplugged. Reconnect your board and click Connect.', true);
+        showAlert(state.lang === 'zh' ? '检测到 USB 串口热拔出，已安全断开；重新插入后点击「连接设备」。' : 'USB serial device unplugged. Reconnect your board and click Connect.', 'err');
       }
     });
   }
@@ -1155,11 +2132,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     b.addEventListener('click', () => sendRpc(b.getAttribute('data-quick-rpc')));
   });
   document.querySelectorAll('[data-tab]').forEach((b) => {
-    b.addEventListener('click', () => {
-      const t = b.getAttribute('data-tab');
-      document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x === b));
-      document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + t));
-    });
+    b.addEventListener('click', () => switchTab(b.getAttribute('data-tab')));
   });
   $('btnRunInspect').addEventListener('click', () => sendRpc('board.inspect'));
   $('btnRefreshGpio').addEventListener('click', () => sendRpc('board.inspect'));
@@ -1172,7 +2145,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     const blob = new Blob([state.lastVcd], { type: 'text/plain;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `xiao-c5-probe-${Date.now()}.vcd`;
+    a.download = `${state.boardSlug}-probe-${Date.now()}.vcd`;
     a.click();
   });
   $('btnCheckManifest').addEventListener('click', async () => {
@@ -1200,7 +2173,6 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   $('binDropzone').addEventListener('drop', (ev) => { ev.preventDefault(); hashLocalBin(ev.dataTransfer?.files?.[0]); });
   $('clearLogBtn').addEventListener('click', () => { $('rpcLog').textContent = '[cleared]'; });
 
-  // Cloud drift sync listener when embedded inside /admin
   window.addEventListener('message', (ev) => {
     if (ev.origin !== window.location.origin) return;
     if (ev.data && ev.data.type === 'simbot-cloud-expectation') {
@@ -1209,12 +2181,16 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     }
   });
 
-  // Agent-Native structured browser API (WebMCP / Playwright / Browser Agent)
+  // Agent-Native structured browser API (100% backwards-compatible + Wave 1 extensions)
   window.__simbotConnect = Object.freeze({
     schema: 'simbot-connect/1',
     protocol: 'simbot-c5-rpc/1',
     getState: () => ({
       connected: state.connected,
+      board: state.boardSlug,
+      activePreset: state.activePreset,
+      wiringVerdict: state.wiringReport ? state.wiringReport.verdict : 'HOLD_NO_WIRES',
+      oledMode: state.oledMode,
       transport: state.transport,
       localProxyAvailable: state.localProxyAvailable,
       selectedPort: state.selectedPort,
@@ -1227,13 +2203,34 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     }),
     connect: () => connectActiveTransport(),
     disconnect: () => disconnectAll(),
+    selectBoard: (slug) => selectBoard(slug, false),
+    applyWiringPreset: (id) => applyWiringPreset(id),
+    setOledMode: (mode) => {
+      state.oledMode = String(mode || 'live');
+      document.querySelectorAll('[data-oled-mode]').forEach((x) => x.classList.toggle('active', x.getAttribute('data-oled-mode') === state.oledMode));
+      renderOledCanvas();
+      return state.oledMode;
+    },
+    evaluateWiring: (wires) => evaluateWiring(state.boardSlug, Array.isArray(wires) ? wires : state.wires),
+    exportWiringToml: () => exportWiringToml(),
+    loadScopeDemo: (kind) => loadScopeDemo(kind),
+    setScopeCursors: (t1Frac, t2Frac) => {
+      state.cursorT1Frac = Math.max(0, Math.min(1, Number(t1Frac) || 0));
+      state.cursorT2Frac = Math.max(0, Math.min(1, Number(t2Frac) || 0));
+      $('cursorT1').value = String(Math.round(state.cursorT1Frac * 1000));
+      $('cursorT2').value = String(Math.round(state.cursorT2Frac * 1000));
+      if (state.lastVcd) renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
+      return { t1Frac: state.cursorT1Frac, t2Frac: state.cursorT2Frac };
+    },
+    jumpToFirstViolation: () => jumpToFirstViolation(),
     selectPin: (name) => {
-      if (PINS.some((x) => x.name === name)) {
+      const b = curBoard();
+      if (b.pins.some((x) => x.name === name)) {
         state.selectedPin = name;
-        renderPinsSvg();
+        renderBoardSvg();
         renderPinCard();
       }
-      return PINS.find((x) => x.name === state.selectedPin) || null;
+      return b.pins.find((x) => x.name === state.selectedPin) || null;
     },
     simulateOvervoltage: (name) => simulateOvervoltageCheck(name),
     setScopeZoom: (zoom, panPct = 0) => {
@@ -1247,7 +2244,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       renderLiveState();
       return { cloudExpectedFirmware: state.cloudExpectedFirmware, liveFirmware: state.live.firmware };
     },
-    listPins: () => PINS.map((p) => ({ ...p, liveLevel: state.pinLevels[p.name] ?? null })),
+    listPins: () => curBoard().pins.map((p) => ({ ...p, liveLevel: state.pinLevels[p.name] ?? null })),
     inspect: () => sendRpc('board.inspect'),
     sendRpc: (verb) => sendRpc(verb),
     runProbe: async () => { const r = await sendRpc('probe.run'); const v = await sendRpc('probe.vcd'); return { probe: r, vcd: v }; },
@@ -1256,8 +2253,8 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     getLlmsUrl: () => '/connect/llms.txt'
   });
 
-  // Boot
-  renderPinsSvg();
+  // Boot with default XIAO-C5 + OLED 4-Wire visual preset (calm, instant value offline)
+  applyWiringPreset('oled_i2c');
   renderGpioTable();
   applyLang();
   renderLiveState();

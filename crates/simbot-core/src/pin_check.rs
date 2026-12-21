@@ -32,6 +32,7 @@ pub enum BoardProfile {
     XiaoEsp32S3,
     Stm32F103C8,
     Stm32F405,
+    HdRk3506Evb,
 }
 
 impl BoardProfile {
@@ -53,6 +54,12 @@ impl BoardProfile {
             || name.eq_ignore_ascii_case("odrive-stm32f405")
         {
             Some(Self::Stm32F405)
+        } else if name.eq_ignore_ascii_case("hd-rk3506-evb")
+            || name.eq_ignore_ascii_case("hd-rk3506-evb-v1")
+            || name.eq_ignore_ascii_case("hd-rk3506-evb-v1.1")
+            || name.eq_ignore_ascii_case("rk3506-evb")
+        {
+            Some(Self::HdRk3506Evb)
         } else {
             None
         }
@@ -64,6 +71,7 @@ impl BoardProfile {
             Self::XiaoEsp32S3 => "xiao-esp32s3",
             Self::Stm32F103C8 => "stm32f103c8",
             Self::Stm32F405 => "stm32f405",
+            Self::HdRk3506Evb => "hd-rk3506-evb",
         }
     }
 
@@ -77,6 +85,7 @@ impl BoardProfile {
             Self::XiaoEsp32S3 => XIAO_ESP32_S3_PINS,
             Self::Stm32F103C8 => STM32F103C8_PINS,
             Self::Stm32F405 => STM32F405_PINS,
+            Self::HdRk3506Evb => HD_RK3506_EVB_PINS,
         }
     }
 
@@ -108,12 +117,12 @@ impl PinSpec {
     }
 }
 
-/// Seeed Studio XIAO ESP32-C5 引脚电气表（全脚 3.3V 耐压上限，严禁直连 5V 电平）。
+/// Seeed Studio XIAO ESP32-C5 引脚电气表（全脚 3.3V 耐压上限，严禁直连 5V 电平；D3=GPIO7，GPIO26 为片内电池分压开关 BAT_EN 保留不可外接）。
 pub const XIAO_ESP32_C5_PINS: &[PinSpec] = &[
     PinSpec { name: "D0", alias: "GPIO1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_LP_IO },
     PinSpec { name: "D1", alias: "GPIO0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_LP_IO },
     PinSpec { name: "D2", alias: "GPIO25", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
-    PinSpec { name: "D3", alias: "GPIO26", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D3", alias: "GPIO7", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI | CAP_STRAPPING },
     PinSpec { name: "D4", alias: "GPIO23", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
     PinSpec { name: "D5", alias: "GPIO24", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
     PinSpec { name: "D6", alias: "GPIO11", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
@@ -122,7 +131,7 @@ pub const XIAO_ESP32_C5_PINS: &[PinSpec] = &[
     PinSpec { name: "D9", alias: "GPIO9", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
     PinSpec { name: "D10", alias: "GPIO10", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
     PinSpec { name: "GPIO2", alias: "LP_IO2", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_LP_IO | CAP_STRAPPING },
-    PinSpec { name: "GPIO7", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_STRAPPING },
+    PinSpec { name: "BAT_EN", alias: "GPIO26", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
     PinSpec { name: "GPIO27", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
     PinSpec { name: "GPIO28", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
     PinSpec { name: "USB_DN", alias: "GPIO13", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
@@ -202,6 +211,39 @@ pub const STM32F405_PINS: &[PinSpec] = &[
     PinSpec { name: "PB15", alias: "TIM1_CH3N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L | CAP_SPI },
     PinSpec { name: "PA13", alias: "SWDIO", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
     PinSpec { name: "PA14", alias: "SWCLK", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
+];
+
+/// Vanxoak HD-RK3506-EVB V1 (`rockchip,rk3506-evb-v1`) 实板电气表。
+/// 关键混压护栏：SARADC 8 通道严格为 1.8V 满量程（实测 `1.7578125 mV/LSB × 1024 = 1800 mV`），
+/// 3.3V UART/I2C/PWM 信号严禁灌入 SARADC，5V 信号严禁直连任何 3.3V IO。
+pub const HD_RK3506_EVB_PINS: &[PinSpec] = &[
+    PinSpec { name: "SARADC_IN0", alias: "IIO_CH0", max_mv: 1800, caps: CAP_ADC },
+    PinSpec { name: "SARADC_IN1", alias: "IIO_CH1", max_mv: 1800, caps: CAP_ADC },
+    PinSpec { name: "SARADC_IN2", alias: "IIO_CH2", max_mv: 1800, caps: CAP_ADC },
+    PinSpec { name: "SARADC_IN3", alias: "IIO_CH3", max_mv: 1800, caps: CAP_ADC },
+    PinSpec { name: "SARADC_IN4", alias: "IIO_CH4", max_mv: 1800, caps: CAP_ADC },
+    PinSpec { name: "SARADC_IN5", alias: "IIO_CH5", max_mv: 1800, caps: CAP_ADC },
+    PinSpec { name: "SARADC_IN6", alias: "IIO_CH6", max_mv: 1800, caps: CAP_ADC },
+    PinSpec { name: "SARADC_IN7", alias: "IIO_CH7", max_mv: 1800, caps: CAP_ADC },
+    PinSpec { name: "UART1_TX", alias: "TTYS1_TX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "UART1_RX", alias: "TTYS1_RX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "UART2_TX", alias: "TTYS2_TX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "UART2_RX", alias: "TTYS2_RX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "UART3_TX", alias: "TTYS3_TX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "UART3_RX", alias: "TTYS3_RX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "I2C0_SCL", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "I2C0_SDA", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "I2C2_SCL", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "I2C2_SDA", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "PWM0", alias: "PWMCHIP0_0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "RMIO_0", alias: "GPIO0_A0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "RMIO_1", alias: "GPIO0_A1", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "RMIO_2", alias: "GPIO0_A2", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "RMIO_3", alias: "GPIO0_A3", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "TTYFIQ0_TX", alias: "DEBUG_TX", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "TTYFIQ0_RX", alias: "DEBUG_RX", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "USB_OTG_DN", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "USB_OTG_DP", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
 ];
 
 /// 单条接线声明的信号用途。
@@ -550,6 +592,52 @@ mod tests {
         assert_eq!(
             evaluate_board_wiring(BoardProfile::XiaoEsp32C5, false, &dup).verdict,
             PinCheckVerdict::VetoDuplicatePin
+        );
+
+        // Regression guard: D3 maps to GPIO7 (strapping), while GPIO26 is reserved internal BAT_EN
+        let d3_gpio7_dup = [
+            WireDecl { signal: "VL", pin: "D3", role: WireRole::DigitalIn, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "OTHER", pin: "GPIO7", role: WireRole::DigitalIn, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::XiaoEsp32C5, false, &d3_gpio7_dup).verdict,
+            PinCheckVerdict::VetoDuplicatePin
+        );
+        let bat_en_use = [
+            WireDecl { signal: "BAD_PROBE", pin: "GPIO26", role: WireRole::DigitalIn, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::XiaoEsp32C5, false, &bat_en_use).verdict,
+            PinCheckVerdict::VetoCapabilityMismatch
+        );
+    }
+
+    #[test]
+    fn hd_rk3506_evb_enforces_1v8_saradc_and_3v3_uart_bounds() {
+        let ok = [
+            WireDecl { signal: "ADC_SENSE", pin: "SARADC_IN0", role: WireRole::AdcIn, voltage_mv: 1800, pulls_at_boot: false },
+            WireDecl { signal: "CRSF_RX", pin: "UART1_RX", role: WireRole::Uart, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "FOC_TX", pin: "UART2_TX", role: WireRole::Uart, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "MCU_RX", pin: "UART3_RX", role: WireRole::Uart, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::HdRk3506Evb, false, &ok).verdict,
+            PinCheckVerdict::PassSafeWiring
+        );
+
+        let adc_3v3 = [
+            WireDecl { signal: "SENSOR_3V3_INTO_1V8_ADC", pin: "IIO_CH0", role: WireRole::AdcIn, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        let rep = evaluate_board_wiring(BoardProfile::HdRk3506Evb, false, &adc_3v3);
+        assert_eq!(rep.verdict, PinCheckVerdict::VetoOvervoltage);
+        assert_eq!(rep.first_violation_pin_max_mv, Some(1800));
+
+        let dbg_bus = [
+            WireDecl { signal: "HIJACK_FIQ", pin: "TTYFIQ0_TX", role: WireRole::Uart, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::HdRk3506Evb, false, &dbg_bus).verdict,
+            PinCheckVerdict::VetoCapabilityMismatch
         );
     }
 }
