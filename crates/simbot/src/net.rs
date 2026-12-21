@@ -312,20 +312,34 @@ pub fn https_call(
 }
 
 pub fn cmd_version(args: &[String]) {
+    let release = option_env!("SIMBOT_RELEASE_VERSION");
+    let exe_sha = env::current_exe()
+        .ok()
+        .and_then(|p| fs::read(p).ok())
+        .map(|b| crate::sha256::sha256_hex(&b));
     if has_flag(args, "--json") {
-        let out = JsonVal::Obj(vec![
-            ("version".into(), JsonVal::Str(CLI_VERSION.into())),
+        let mut fields = vec![
+            ("version".into(), JsonVal::Str(release.unwrap_or(CLI_VERSION).into())),
+            ("crate_version".into(), JsonVal::Str(CLI_VERSION.into())),
             ("engine".into(), JsonVal::Str("rust".into())),
             ("arch".into(), JsonVal::Str(host_arch().into())),
             ("unsafe_forbidden".into(), JsonVal::Bool(true)),
-        ]);
+        ];
+        if let Some(rel) = release {
+            fields.push(("release".into(), JsonVal::Str(rel.into())));
+        }
+        if let Some(sha) = exe_sha {
+            fields.push(("sha256".into(), JsonVal::Str(sha)));
+        }
+        let out = JsonVal::Obj(fields);
         println!("{}", out.to_json_string());
     } else {
         let p = Palette::detect();
+        let display_ver = release.unwrap_or(CLI_VERSION);
         println!(
             "{} {} {}",
             p.bold("simbot"),
-            p.cyan(CLI_VERSION),
+            p.cyan(display_ver),
             p.dim(&format!("(Rust unified · {})", host_arch()))
         );
     }

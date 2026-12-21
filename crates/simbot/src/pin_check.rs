@@ -246,7 +246,12 @@ fn fail_input(err: &str) -> ! {
 }
 
 fn print_boards() {
-    let boards = [BoardProfile::XiaoEsp32C5, BoardProfile::Stm32F103C8];
+    let boards = [
+        BoardProfile::XiaoEsp32C5,
+        BoardProfile::XiaoEsp32S3,
+        BoardProfile::Stm32F103C8,
+        BoardProfile::Stm32F405,
+    ];
     let arr: Vec<JsonVal> = boards
         .iter()
         .map(|b| {

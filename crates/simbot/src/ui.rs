@@ -25,9 +25,9 @@ use crate::sha256::sha256_hex;
 
 const DEFAULT_PORT: u16 = 18420;
 const MAX_HTTP_REQ: usize = 16384;
-const CONNECT_HTML: &str = include_str!("../../../web/connect/index.html");
-const CONNECT_LLMS: &str = include_str!("../../../web/connect/llms.txt");
-const CONNECT_CAPS: &str = include_str!("../../../web/connect/capabilities.json");
+const CONNECT_HTML: &str = include_str!("../assets/connect/index.html");
+const CONNECT_LLMS: &str = include_str!("../assets/connect/llms.txt");
+const CONNECT_CAPS: &str = include_str!("../assets/connect/capabilities.json");
 const TWIN_HTML: &str = include_str!("../assets/xiao-c5-3d-viewer.html");
 
 static SERIAL_LOCK: Mutex<()> = Mutex::new(());

@@ -15,6 +15,20 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo check -p simbot-core --no-default-features --locked
       - run: cargo package -p simbot-core --allow-dirty --locked
+      - run: cargo package -p simbot --list --allow-dirty --locked | grep -q 'assets/connect/index.html'
+  dogfood-action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./
+        with:
+          command: pwm-check
+          args: examples/pwm/compliant_750ns.vcd --spec examples/pwm/bridge.toml
+      - uses: ./
+        with:
+          command: pin-check
+          args: examples/pins/xiao_c5_probe_pass.toml
   lean:
     runs-on: ubuntu-latest
     steps:

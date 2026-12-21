@@ -3,7 +3,7 @@
 schema: simbot-connect/1
 protocol: simbot-c5-rpc/1
 license: MIT OR Apache-2.0
-source: https://github.com/tokencube/simbot (oss/simbot/web/connect/)
+source: https://github.com/tokencube/simbot (crates/simbot/assets/connect/)
 auth_required: false
 cloud_upload_default: false
 

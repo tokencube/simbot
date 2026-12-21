@@ -119,7 +119,10 @@ pub fn parse_bridge_spec(text: &str) -> Result<BridgeSpec, String> {
                 .map(|(_, b)| *b)
                 .ok_or_else(|| format!("spec_unknown_pin:{k}"))?;
             let name = unquote(v)?;
-            if name.is_empty() || name.chars().any(char::is_whitespace) {
+            if name.is_empty()
+                || name.trim() != name
+                || name.chars().any(|c| c.is_control() || c == '\t')
+            {
                 return Err(format!("spec_invalid_signal_name:{k}"));
             }
             if pins.iter().any(|(b, _)| *b == bit) {
@@ -702,10 +705,21 @@ fn detect_csv_time_unit(col: &str) -> Result<CsvTimeUnit, String> {
     }
 }
 
-/// Exact integer decimal parser to nanoseconds (no floating-point drift on Saleae `Time [s]`).
-fn parse_csv_time_to_ns(raw: &str, unit: CsvTimeUnit) -> Result<u64, String> {
+/// Exact signed integer decimal parser to nanoseconds (no floating-point drift on Saleae `Time [s]`,
+/// including pre-trigger negative timestamps like `-0.000001`).
+fn parse_csv_time_to_ns(raw: &str, unit: CsvTimeUnit) -> Result<i128, String> {
     let s = raw.trim().trim_matches('"');
-    if s.is_empty() || s.starts_with('-') {
+    if s.is_empty() {
+        return Err(format!("csv_bad_timestamp:{raw}"));
+    }
+    let (neg, unsigned) = if let Some(rest) = s.strip_prefix('-') {
+        (true, rest)
+    } else if let Some(rest) = s.strip_prefix('+') {
+        (false, rest)
+    } else {
+        (false, s)
+    };
+    if unsigned.is_empty() {
         return Err(format!("csv_bad_timestamp:{raw}"));
     }
     let scale_pow10: i32 = match unit {
@@ -714,9 +728,14 @@ fn parse_csv_time_to_ns(raw: &str, unit: CsvTimeUnit) -> Result<u64, String> {
         CsvTimeUnit::Microseconds => 3,
         CsvTimeUnit::Nanoseconds => 0,
     };
-    let (mantissa, exp_part) = match s.find(['e', 'E']) {
-        Some(idx) => (&s[..idx], s[idx + 1..].parse::<i32>().map_err(|_| format!("csv_bad_timestamp:{raw}"))?),
-        None => (s, 0),
+    let (mantissa, exp_part) = match unsigned.find(['e', 'E']) {
+        Some(idx) => (
+            &unsigned[..idx],
+            unsigned[idx + 1..]
+                .parse::<i32>()
+                .map_err(|_| format!("csv_bad_timestamp:{raw}"))?,
+        ),
+        None => (unsigned, 0),
     };
     let (int_str, frac_str) = match mantissa.split_once('.') {
         Some((a, b)) => (a, b),
@@ -750,7 +769,8 @@ fn parse_csv_time_to_ns(raw: &str, unit: CsvTimeUnit) -> Result<u64, String> {
             val /= 10;
         }
     }
-    u64::try_from(val).map_err(|_| format!("csv_timestamp_overflow:{raw}"))
+    let signed = i128::try_from(val).map_err(|_| format!("csv_timestamp_overflow:{raw}"))?;
+    Ok(if neg { -signed } else { signed })
 }
 
 /// Stream-parse and check a Saleae / PulseView digital `.csv` export with constant memory.
@@ -793,8 +813,8 @@ pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
 
     let (_, base_mask, assumed) = default_mask_and_assumed(spec);
     let mut emitter = StreamEmitter::new(spec);
-    let mut prev_ns: Option<u64> = None;
-    let mut start_ns: Option<u64> = None;
+    let mut prev_ns: Option<i128> = None;
+    let mut start_ns: Option<i128> = None;
     let mut row_num: u64 = 1;
 
     loop {
@@ -819,6 +839,7 @@ pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
         }
         prev_ns = Some(ns);
         let t0 = *start_ns.get_or_insert(ns);
+        let rel_ns = u64::try_from(ns - t0).map_err(|_| "csv_capture_span_exceeds_u64_ns".to_string())?;
         let mut mask = base_mask;
         for &(col_idx, bit) in &col_map {
             let val = fields
@@ -831,7 +852,7 @@ pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
                 other => return Err(format!("csv_bad_level:{other}@row_{row_num}")),
             }
         }
-        emitter.push(ns - t0, mask);
+        emitter.push(rel_ns, mask);
     }
 
     let (report, sample_count) = emitter.finish();
@@ -840,7 +861,7 @@ pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
         report,
         format: "csv",
         timescale_ps: 1_000,
-        start_vcd_time: start_ns.unwrap_or(0),
+        start_vcd_time: start_ns.unwrap_or(0).max(0) as u64,
         sample_count,
         assumed,
         bytes_processed,
@@ -1007,9 +1028,10 @@ fn detect_is_csv(path: &str) -> Result<bool, String> {
 
 pub fn print_pwm_help() {
     println!(
-        "Usage: simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml>\n\
+        "Usage: simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml> [--human]\n\
          \n\
          Exit codes: 0 = PASS_SAFE_DEADBAND, 1 = VETO or HOLD, 2 = invalid CLI/spec/capture input.\n\
+         Default output is structured JSON; pass `--human` for a concise 3-line bench summary.\n\
          \n\
          Minimal bridge.toml example:\n\
            low_side_polarity = \"active_high\"   # or \"active_low\"\n\
@@ -1031,6 +1053,7 @@ pub fn cmd_pwm_check(args: &[String]) {
     }
     let mut capture_path: Option<&str> = None;
     let mut spec_path: Option<&str> = None;
+    let mut human = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -1039,6 +1062,7 @@ pub fn cmd_pwm_check(args: &[String]) {
                 i += 2;
                 continue;
             }
+            "--human" => human = true,
             "--json" => {}
             a if a.starts_with("--") => fail_input(&format!("unknown_flag:{a}")),
             a => {
@@ -1065,7 +1089,27 @@ pub fn cmd_pwm_check(args: &[String]) {
     }
     .unwrap_or_else(|e| fail_input(&e));
     let out = stream_report_json(&outcome, &spec, &sha256_hex(&spec_raw));
-    println!("{}", out.to_json_string());
+    if human {
+        let r = &outcome.report;
+        let viol = r
+            .first_violation_tick
+            .map(|t| format!("{t} ns"))
+            .unwrap_or_else(|| "none".to_string());
+        println!(
+            "{}  min_deadband={} ns (req >= {} ns)  edges={}  first_violation={}",
+            r.verdict.code(),
+            r.min_deadband_ns,
+            spec.min_deadband_ns,
+            r.transition_count,
+            viol
+        );
+        println!(
+            "capture={} ({} B, {} us)  evidence_tier=bench_preflight  physical_acceptance=not_evaluated",
+            outcome.format, outcome.bytes_processed, outcome.elapsed_us
+        );
+    } else {
+        println!("{}", out.to_json_string());
+    }
     if !outcome.report.verdict.is_pass() {
         process::exit(1);
     }
@@ -1122,5 +1166,42 @@ mod tests {
         assert_eq!(parse_timescale("1us").unwrap(), 1_000_000);
         assert!(parse_timescale("3ns").is_err());
         assert!(parse_timescale("1fs").is_err());
+    }
+
+    #[test]
+    fn saleae_logic2_spaced_headers_negative_pretrigger_and_non_monotonic_rejection() {
+        let spec_txt = "low_side_polarity = \"active_low\"\nmin_deadband_ns = 500\n[pins]\nuh = \"Channel 0\"\nul = \"Channel 1\"\nvh = \"Channel 2\"\nvl = \"Channel 3\"\n";
+        let spec = parse_bridge_spec(spec_txt).unwrap();
+        let csv_ok = "\u{feff}Time [s], Channel 0, Channel 1, Channel 2, Channel 3\n\
+            -0.000001000, 0, 0, 0, 0\n\
+            0.000000000, 0, 1, 0, 1\n\
+            0.000000750, 1, 1, 1, 1\n\
+            0.000002000, 0, 1, 0, 1\n\
+            0.000002750, 0, 0, 0, 0\n";
+        let out = stream_check_csv(csv_ok.as_bytes(), &spec).unwrap();
+        assert_eq!(out.report.verdict, PioProbeVerdict::PassSafeDeadband);
+        assert_eq!(out.report.min_deadband_ns, 750);
+
+        // Non-monotonic timestamp must fail closed.
+        let csv_bad_time = "Time [s], Channel 0, Channel 1, Channel 2, Channel 3\n\
+            0.000001000, 0, 1, 0, 1\n\
+            0.000000500, 1, 1, 1, 1\n";
+        let err = stream_check_csv(csv_bad_time.as_bytes(), &spec).unwrap_err();
+        assert!(err.starts_with("csv_time_not_monotonic"), "unexpected: {err}");
+
+        // Simultaneous multi-phase shoot-through must report first violating phase and overlap count.
+        let csv_multi = "Time [s], Channel 0, Channel 1, Channel 2, Channel 3\n\
+            0.000000000, 0, 1, 0, 1\n\
+            0.000001000, 1, 0, 1, 0\n";
+        let out2 = stream_check_csv(csv_multi.as_bytes(), &spec).unwrap();
+        assert_eq!(
+            out2.report.verdict,
+            PioProbeVerdict::VetoShootThrough {
+                phase: 0,
+                first_tick: 1000,
+            }
+        );
+        assert_eq!(out2.report.first_violation_tick, Some(1000));
+        assert!(out2.report.overlap_events >= 1);
     }
 }

@@ -29,18 +29,30 @@ pub const CAP_RESERVED_BUS: u16 = 1 << 11;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoardProfile {
     XiaoEsp32C5,
+    XiaoEsp32S3,
     Stm32F103C8,
+    Stm32F405,
 }
 
 impl BoardProfile {
     pub fn parse(name: &str) -> Option<Self> {
         if name.eq_ignore_ascii_case("xiao-esp32c5") || name.eq_ignore_ascii_case("xiao_esp32c5") {
             Some(Self::XiaoEsp32C5)
+        } else if name.eq_ignore_ascii_case("xiao-esp32s3")
+            || name.eq_ignore_ascii_case("xiao_esp32s3")
+        {
+            Some(Self::XiaoEsp32S3)
         } else if name.eq_ignore_ascii_case("stm32f103c8")
             || name.eq_ignore_ascii_case("stm32f103")
             || name.eq_ignore_ascii_case("hoverboard-stm32f103")
         {
             Some(Self::Stm32F103C8)
+        } else if name.eq_ignore_ascii_case("stm32f405")
+            || name.eq_ignore_ascii_case("stm32f405rg")
+            || name.eq_ignore_ascii_case("vesc-stm32f405")
+            || name.eq_ignore_ascii_case("odrive-stm32f405")
+        {
+            Some(Self::Stm32F405)
         } else {
             None
         }
@@ -49,7 +61,9 @@ impl BoardProfile {
     pub const fn slug(self) -> &'static str {
         match self {
             Self::XiaoEsp32C5 => "xiao-esp32c5",
+            Self::XiaoEsp32S3 => "xiao-esp32s3",
             Self::Stm32F103C8 => "stm32f103c8",
+            Self::Stm32F405 => "stm32f405",
         }
     }
 
@@ -60,7 +74,9 @@ impl BoardProfile {
     pub const fn pins(self) -> &'static [PinSpec] {
         match self {
             Self::XiaoEsp32C5 => XIAO_ESP32_C5_PINS,
+            Self::XiaoEsp32S3 => XIAO_ESP32_S3_PINS,
             Self::Stm32F103C8 => STM32F103C8_PINS,
+            Self::Stm32F405 => STM32F405_PINS,
         }
     }
 
@@ -137,6 +153,55 @@ pub const STM32F103C8_PINS: &[PinSpec] = &[
     PinSpec { name: "PA13", alias: "SWDIO", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
     PinSpec { name: "PA14", alias: "SWCLK", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
     PinSpec { name: "PC13", alias: "LED", max_mv: 3300, caps: CAP_GPIO },
+];
+
+/// Seeed Studio XIAO ESP32-S3 引脚电气表（全脚 3.3V 耐压上限，含 Strapping 与原生 USB 保护）。
+pub const XIAO_ESP32_S3_PINS: &[PinSpec] = &[
+    PinSpec { name: "D0", alias: "GPIO1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "D1", alias: "GPIO2", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "D2", alias: "GPIO3", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_STRAPPING },
+    PinSpec { name: "D3", alias: "GPIO4", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "D4", alias: "GPIO5", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D5", alias: "GPIO6", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D6", alias: "GPIO43", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "D7", alias: "GPIO44", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "D8", alias: "GPIO7", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D9", alias: "GPIO8", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D10", alias: "GPIO9", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO0", alias: "BOOT", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO45", alias: "VDD_SPI", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO46", alias: "LOG", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "USB_DN", alias: "GPIO19", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "USB_DP", alias: "GPIO20", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+];
+
+/// STM32F405RGT6（VESC / ODrive / 英国高校 FOC 常用主力 MCU，含 TIM1 互补半桥、BKIN 与非 FT ADC 护栏）。
+pub const STM32F405_PINS: &[PinSpec] = &[
+    PinSpec { name: "PA0", alias: "ADC1_IN0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "PA1", alias: "ADC1_IN1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "PA2", alias: "USART2_TX", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_UART },
+    PinSpec { name: "PA3", alias: "USART2_RX", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_UART },
+    PinSpec { name: "PA4", alias: "SPI1_NSS", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_SPI },
+    PinSpec { name: "PA5", alias: "SPI1_SCK", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_SPI },
+    PinSpec { name: "PA6", alias: "TIM1_BKIN_ALT", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI | CAP_BKIN },
+    PinSpec { name: "PA7", alias: "SPI1_MOSI", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "PC0", alias: "ADC123_IN10", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "PC1", alias: "ADC123_IN11", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "PC2", alias: "ADC123_IN12", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "PC3", alias: "ADC123_IN13", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "PA8", alias: "TIM1_CH1", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H },
+    PinSpec { name: "PA9", alias: "TIM1_CH2", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H | CAP_UART },
+    PinSpec { name: "PA10", alias: "TIM1_CH3", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H | CAP_UART },
+    PinSpec { name: "PB6", alias: "I2C1_SCL", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "PB7", alias: "I2C1_SDA", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "PB10", alias: "USART3_TX", max_mv: 5000, caps: CAP_GPIO | CAP_I2C | CAP_UART },
+    PinSpec { name: "PB11", alias: "USART3_RX", max_mv: 5000, caps: CAP_GPIO | CAP_I2C | CAP_UART },
+    PinSpec { name: "PB12", alias: "TIM1_BKIN", max_mv: 5000, caps: CAP_GPIO | CAP_BKIN | CAP_SPI },
+    PinSpec { name: "PB13", alias: "TIM1_CH1N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L | CAP_SPI },
+    PinSpec { name: "PB14", alias: "TIM1_CH2N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L | CAP_SPI },
+    PinSpec { name: "PB15", alias: "TIM1_CH3N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L | CAP_SPI },
+    PinSpec { name: "PA13", alias: "SWDIO", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "PA14", alias: "SWCLK", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
 ];
 
 /// 单条接线声明的信号用途。

@@ -1,0 +1,135 @@
+//! End-to-end CLI contract tests: exit codes (`0` pass, `1` veto/drift, `2` malformed input),
+//! valid JSON on both stdout and stderr, subcommand `--help`, `--human`, and 4-board pin safety.
+
+use std::process::Command;
+
+use simbot_cli::json_mini::{JsonVal, parse_json};
+
+fn bin() -> &'static str {
+    env!("CARGO_BIN_EXE_simbot")
+}
+
+#[test]
+fn all_subcommands_support_help_with_exit_zero() {
+    for sub in ["pwm-check", "pin-check", "mcap-check", "twin-drift", "ui", "self", "doctor"] {
+        let out = Command::new(bin()).args([sub, "--help"]).output().expect("exec");
+        assert!(out.status.success(), "{sub} --help failed: {:?}", out.status);
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("Usage:"), "{sub} --help missing Usage: {text}");
+    }
+    let out = Command::new(bin()).args(["help", "pwm-check"]).output().expect("exec");
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("[pins]"));
+}
+
+#[test]
+fn version_and_list_boards_expose_sha256_and_all_four_boards() {
+    let v = Command::new(bin()).args(["--version", "--json"]).output().expect("exec");
+    assert!(v.status.success());
+    let vj = parse_json(&String::from_utf8_lossy(&v.stdout)).expect("valid version json");
+    assert_eq!(vj.get("unsafe_forbidden").and_then(JsonVal::as_bool), Some(true));
+    assert_eq!(vj.get("sha256").and_then(JsonVal::as_str).map(str::len), Some(64));
+
+    let b = Command::new(bin()).args(["pin-check", "--list-boards"]).output().expect("exec");
+    assert!(b.status.success());
+    let bj = parse_json(&String::from_utf8_lossy(&b.stdout)).expect("valid boards json");
+    let boards = bj.get("boards").and_then(JsonVal::as_arr).expect("boards arr");
+    let slugs: Vec<&str> = boards
+        .iter()
+        .filter_map(|x| x.get("board").and_then(JsonVal::as_str))
+        .collect();
+    for expected in ["xiao-esp32c5", "xiao-esp32s3", "stm32f103c8", "stm32f405"] {
+        assert!(slugs.contains(&expected), "missing board {expected}: {slugs:?}");
+    }
+    assert!(bj.get("accepted_roles").and_then(JsonVal::as_arr).is_some());
+    assert!(bj.get("example_toml").and_then(JsonVal::as_str).is_some());
+}
+
+#[test]
+fn exit_code_contract_0_1_2_and_valid_json_errors() {
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest_dir.parent().unwrap().parent().unwrap();
+    let spec = root.join("examples/pwm/bridge.toml");
+    let pass_vcd = root.join("examples/pwm/compliant_750ns.vcd");
+    let short_vcd = root.join("examples/pwm/short_deadband_200ns.vcd");
+
+    // Exit 0 + JSON + --human
+    let ok = Command::new(bin())
+        .args(["pwm-check", pass_vcd.to_str().unwrap(), "--spec", spec.to_str().unwrap()])
+        .output()
+        .expect("exec");
+    assert_eq!(ok.status.code(), Some(0));
+    let j = parse_json(&String::from_utf8_lossy(&ok.stdout)).expect("valid json");
+    assert_eq!(j.get("verdict").and_then(JsonVal::as_str), Some("PASS_SAFE_DEADBAND"));
+
+    let hum = Command::new(bin())
+        .args(["pwm-check", pass_vcd.to_str().unwrap(), "--spec", spec.to_str().unwrap(), "--human"])
+        .output()
+        .expect("exec");
+    assert_eq!(hum.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&hum.stdout).contains("PASS_SAFE_DEADBAND"));
+
+    // Exit 1 on short deadband veto with phase attribution
+    let veto = Command::new(bin())
+        .args(["pwm-check", short_vcd.to_str().unwrap(), "--spec", spec.to_str().unwrap()])
+        .output()
+        .expect("exec");
+    assert_eq!(veto.status.code(), Some(1));
+    let vj = parse_json(&String::from_utf8_lossy(&veto.stdout)).expect("valid veto json");
+    let vp = vj.get("violating_phases").and_then(JsonVal::as_arr).expect("phases");
+    assert_eq!(vp.len(), 1);
+    assert_eq!(vp[0].as_str(), Some("U"));
+
+    // Exit 2 + valid JSON on stderr for bad CLI input
+    let bad = Command::new(bin())
+        .args(["self", "update", "--origin", "http://evil.example", "--check"])
+        .output()
+        .expect("exec");
+    assert_eq!(bad.status.code(), Some(2));
+    let ej = parse_json(&String::from_utf8_lossy(&bad.stderr)).expect("stderr must be valid json");
+    assert_eq!(ej.get("ok").and_then(JsonVal::as_bool), Some(false));
+}
+
+#[test]
+fn stm32f405_and_xiao_esp32s3_safety_rules_work_end_to_end() {
+    let dir = std::env::temp_dir().join(format!("simbot-cli-boards-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // STM32F405 valid FOC TIM1 + BKIN
+    let f4_ok = dir.join("f4_ok.toml");
+    std::fs::write(
+        &f4_ok,
+        "board = \"stm32f405\"\npower_stage = true\n\
+         [[wire]]\nsignal = \"UH\"\npin = \"PA8\"\nrole = \"bridge_high\"\nvoltage_mv = 3300\n\
+         [[wire]]\nsignal = \"UL\"\npin = \"PB13\"\nrole = \"bridge_low\"\nvoltage_mv = 3300\n\
+         [[wire]]\nsignal = \"BKIN\"\npin = \"PB12\"\nrole = \"bkin\"\nvoltage_mv = 3300\n\
+         [[wire]]\nsignal = \"ISENSE\"\npin = \"PC0\"\nrole = \"adc\"\nvoltage_mv = 3300\n",
+    )
+    .unwrap();
+    let r1 = Command::new(bin()).args(["pin-check", f4_ok.to_str().unwrap()]).output().unwrap();
+    assert_eq!(r1.status.code(), Some(0), "{}", String::from_utf8_lossy(&r1.stdout));
+
+    // STM32F405 5V into non-FT ADC pin PC0 must veto (exit 1)
+    let f4_5v = dir.join("f4_5v.toml");
+    std::fs::write(
+        &f4_5v,
+        "board = \"stm32f405\"\n[[wire]]\nsignal = \"VBUS_BAD\"\npin = \"PC0\"\nrole = \"adc\"\nvoltage_mv = 5000\n",
+    )
+    .unwrap();
+    let r2 = Command::new(bin()).args(["pin-check", f4_5v.to_str().unwrap()]).output().unwrap();
+    assert_eq!(r2.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&r2.stdout).contains("VETO_OVERVOLTAGE"));
+
+    // XIAO ESP32-S3 strapping pin pulled at boot must veto (exit 1)
+    let s3_strap = dir.join("s3_strap.toml");
+    std::fs::write(
+        &s3_strap,
+        "board = \"xiao-esp32s3\"\n[[wire]]\nsignal = \"EXT_PULL\"\npin = \"D2\"\nrole = \"gpio_in\"\nvoltage_mv = 3300\npulls_at_boot = true\n",
+    )
+    .unwrap();
+    let r3 = Command::new(bin()).args(["pin-check", s3_strap.to_str().unwrap()]).output().unwrap();
+    assert_eq!(r3.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&r3.stdout).contains("VETO_STRAPPING"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
