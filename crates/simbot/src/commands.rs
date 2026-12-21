@@ -8,7 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
-use crate::{adb, mcap, mcp, mesh_token, net, pack, pin_check, probe, pwm, rl_env, self_update, trust, twin, ui, usb, zmail};
+use crate::{adb, mcap, mcp, mesh_token, net, pack, pin_check, probe, pwm, rl_env, self_update, tqk, trust, twin, ui, usb, zmail};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -49,6 +49,11 @@ pub const COMMANDS: &[Cmd] = &[
         name: "rl-env",
         usage: "simbot rl-env --list | --benchmark | --task <id> --wiring <file.toml>",
         summary: "Deterministic RLVR physical-compiler environment (0/1 verifiable rewards from Rust, no LLM judge)",
+    },
+    Cmd {
+        name: "tqk",
+        usage: "simbot tqk [--json] [--export receipt.json]",
+        summary: "ISO 26262-8 / DO-330 TQL-5 self-qualification runner verifying all 14 REQ-SAFE-* checks on live binary",
     },
     Cmd {
         name: "vd-verify",
@@ -225,6 +230,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
             Some("pin-check") => pin_check::print_pin_help(),
             Some("mcap-check") => mcap::print_mcap_help(),
             Some("rl-env") => rl_env::print_rl_env_help(),
+            Some("tqk") => tqk::print_tqk_help(),
             Some("twin-drift") => twin::print_twin_help(),
             Some("ui") => ui::print_ui_help(),
             Some("usb") => usb::print_usb_help(),
@@ -257,6 +263,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
         "pin-check" => pin_check::cmd_pin_check(rest),
         "mcap-check" => mcap::cmd_mcap_check(rest),
         "rl-env" => rl_env::cmd_rl_env(rest),
+        "tqk" => tqk::cmd_tqk(rest),
         "vd-verify" => cmd_vd_verify(rest),
         "twin-drift" => twin::cmd_twin_drift(rest),
         "ui" => ui::cmd_ui(rest),

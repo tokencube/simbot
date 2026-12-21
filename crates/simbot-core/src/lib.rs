@@ -21,6 +21,7 @@ mod pio_probe;
 mod probe_safety;
 mod rl_env;
 mod shan_io;
+mod tqk;
 mod trust_vault;
 mod twin;
 mod usb_atlas;
@@ -80,6 +81,7 @@ pub use rl_env::{
     evaluate_builtin_rl_pair, lookup_rl_task,
 };
 pub use shan_io::{ActuatorSpec, InputFusionState, ShanIoVerdict, evaluate_shan_io_gate};
+pub use tqk::{TQK_REQUIREMENT_COUNT, TqkCheckResult, TqkReport, run_tqk_self_qualification};
 pub use trust_vault::{
     AGENT_AGY, AGENT_CLAUDE, AGENT_CODEX, AGENT_OTHER, AGENT_UNKNOWN, DecryptRequest,
     DecryptVerdict, DualAgentReceipt, DualTrustVerdict, EnvelopeMeta, TrustRole, UploadVerdict,

@@ -12,8 +12,9 @@ fn bin() -> &'static str {
 #[test]
 fn all_subcommands_support_help_with_exit_zero() {
     for sub in [
-        "auto", "status", "pwm-check", "pin-check", "mcap-check", "rl-env", "usb", "adb", "probe",
-        "mesh", "token", "zmail", "mcp", "pack", "completion", "twin-drift", "ui", "self", "doctor",
+        "auto", "status", "tqk", "pwm-check", "pin-check", "mcap-check", "rl-env", "usb", "adb",
+        "probe", "mesh", "token", "zmail", "mcp", "pack", "completion", "twin-drift", "ui", "self",
+        "doctor",
     ] {
         let out = Command::new(bin()).args([sub, "--help"]).output().expect("exec");
         assert!(out.status.success(), "{sub} --help failed: {:?}", out.status);
@@ -27,6 +28,21 @@ fn all_subcommands_support_help_with_exit_zero() {
 
 #[test]
 fn version_and_list_boards_expose_sha256_and_all_four_boards() {
+    let tqk = Command::new(bin()).args(["tqk", "--json"]).output().expect("exec");
+    assert_eq!(tqk.status.code(), Some(0), "{}", String::from_utf8_lossy(&tqk.stdout));
+    let tj = parse_json(&String::from_utf8_lossy(&tqk.stdout)).expect("valid tqk json");
+    assert_eq!(tj.get("ok").and_then(JsonVal::as_bool), Some(true));
+    assert_eq!(tj.get("passed_count").and_then(JsonVal::as_i64), Some(14));
+    assert_eq!(tj.get("total_count").and_then(JsonVal::as_i64), Some(14));
+    assert_eq!(
+        tj.get("third_party_certification").and_then(JsonVal::as_str),
+        Some("not_certified")
+    );
+    assert_eq!(
+        tj.get("physical_acceptance").and_then(JsonVal::as_str),
+        Some("not_evaluated")
+    );
+
     let v = Command::new(bin()).args(["--version", "--json"]).output().expect("exec");
     assert!(v.status.success());
     let vj = parse_json(&String::from_utf8_lossy(&v.stdout)).expect("valid version json");

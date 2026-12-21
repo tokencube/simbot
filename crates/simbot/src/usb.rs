@@ -11,7 +11,9 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
-use std::process::{self, Command};
+use std::process;
+#[cfg(target_os = "macos")]
+use std::process::Command;
 use std::thread;
 use std::time::Duration;
 

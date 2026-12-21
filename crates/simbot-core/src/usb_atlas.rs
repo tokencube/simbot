@@ -538,6 +538,7 @@ pub struct TypecPdContract {
 pub enum TypecPdVerdict {
     PassColdSafe5v,
     PassNegotiatedPd,
+    VetoTargetRatingUnknown,
     VetoTargetOvervoltage,
     VetoMissingEmarkerForHighPower,
     VetoCableCurrentExceeded,
@@ -549,6 +550,7 @@ impl TypecPdVerdict {
         match self {
             Self::PassColdSafe5v => "PASS_TYPEC_COLD_SAFE_5V",
             Self::PassNegotiatedPd => "PASS_TYPEC_PD_NEGOTIATED",
+            Self::VetoTargetRatingUnknown => "VETO_TYPEC_TARGET_RATING_UNKNOWN",
             Self::VetoTargetOvervoltage => "VETO_TYPEC_TARGET_OVERVOLTAGE",
             Self::VetoMissingEmarkerForHighPower => "VETO_TYPEC_MISSING_EMARKER",
             Self::VetoCableCurrentExceeded => "VETO_TYPEC_CABLE_OVERCURRENT",
@@ -562,10 +564,14 @@ impl TypecPdVerdict {
 }
 
 /// USB PD 3.1 硬不变量核验：
-/// 1. 协商电压绝不可高于目标设备耐压上限；
-/// 2. 电流 > 3A 或电压 > 20V (EPR) 必须检测到线缆 eMarker；
-/// 3. 协商电流与电压绝不可超出线缆额定上限。
+/// 1. 协商电压 > 5.5V 时必须显式声明目标设备耐压上限（`target_max_mv > 0`），禁止缺省放行；
+/// 2. 协商电压绝不可高于目标设备耐压上限；
+/// 3. 电流 > 3A 或电压 > 20V (EPR) 必须检测到线缆 eMarker；
+/// 4. 协商电流与电压绝不可超出线缆额定上限。
 pub const fn evaluate_typec_pd_contract(c: TypecPdContract) -> TypecPdVerdict {
+    if c.negotiated_mv > 5_500 && c.target_max_mv == 0 {
+        return TypecPdVerdict::VetoTargetRatingUnknown;
+    }
     if c.target_max_mv > 0 && c.negotiated_mv > c.target_max_mv {
         return TypecPdVerdict::VetoTargetOvervoltage;
     }

@@ -140,6 +140,8 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
     let mut saw_footer = false;
     let mut profile = String::new();
     let mut library = String::new();
+    let mut unsupported_compressed_chunks: u64 = 0;
+    let mut unsupported_codecs: Vec<String> = Vec::new();
 
     let mut head_magic = [0u8; 8];
     if br.read_exact(&mut head_magic).is_err() || head_magic != MCAP_MAGIC {
@@ -256,6 +258,12 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
                                 }
                             }
                             parse_chunk_records(inner, &mut stream);
+                        } else {
+                            unsupported_compressed_chunks =
+                                unsupported_compressed_chunks.saturating_add(1);
+                            if !unsupported_codecs.iter().any(|c| c == &comp) {
+                                unsupported_codecs.push(comp);
+                            }
                         }
                     }
                 }
@@ -271,6 +279,12 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
         }
     }
 
+    if unsupported_compressed_chunks > 0 {
+        return Err(format!(
+            "mcap_unsupported_compression:{}:uninspected_chunks={unsupported_compressed_chunks}",
+            unsupported_codecs.join(",")
+        ));
+    }
     if !saw_header || !saw_footer {
         stream.mark_bad_framing();
     }
@@ -294,15 +308,14 @@ pub fn report_json(outcome: &McapStreamOutcome) -> JsonVal {
         ("verdict".into(), JsonVal::Str(r.verdict.code().into())),
         ("profile".into(), JsonVal::Str(outcome.profile.clone())),
         ("library".into(), JsonVal::Str(outcome.library.clone())),
-        ("messages".into(), JsonVal::Num(r.message_count as f64)),
+        ("messages".into(), JsonVal::U64(r.message_count)),
         ("channels".into(), JsonVal::Num(f64::from(r.channel_count))),
-        ("min_log_time_ns".into(), JsonVal::Num(r.min_log_time_ns as f64)),
-        ("max_log_time_ns".into(), JsonVal::Num(r.max_log_time_ns as f64)),
-        ("max_gap_ns".into(), JsonVal::Num(r.max_gap_ns as f64)),
-        (
-            "max_allowed_gap_ns".into(),
-            JsonVal::Num(r.max_allowed_gap_ns as f64),
-        ),
+        ("min_log_time_ns".into(), JsonVal::U64(r.min_log_time_ns)),
+        ("max_log_time_ns".into(), JsonVal::U64(r.max_log_time_ns)),
+        ("min_log_time_ns_str".into(), JsonVal::Str(r.min_log_time_ns.to_string())),
+        ("max_log_time_ns_str".into(), JsonVal::Str(r.max_log_time_ns.to_string())),
+        ("max_gap_ns".into(), JsonVal::U64(r.max_gap_ns)),
+        ("max_allowed_gap_ns".into(), JsonVal::U64(r.max_allowed_gap_ns)),
         ("clock_rollbacks".into(), JsonVal::Num(f64::from(r.clock_rollbacks))),
         (
             "crc_checks_passed".into(),
@@ -311,13 +324,19 @@ pub fn report_json(outcome: &McapStreamOutcome) -> JsonVal {
         (
             "first_violation_index".into(),
             r.first_violation_index
-                .map(|v| JsonVal::Num(v as f64))
+                .map(JsonVal::U64)
                 .unwrap_or(JsonVal::Null),
         ),
         (
             "first_violation_time_ns".into(),
             r.first_violation_time_ns
-                .map(|v| JsonVal::Num(v as f64))
+                .map(JsonVal::U64)
+                .unwrap_or(JsonVal::Null),
+        ),
+        (
+            "first_violation_time_ns_str".into(),
+            r.first_violation_time_ns
+                .map(|v| JsonVal::Str(v.to_string()))
                 .unwrap_or(JsonVal::Null),
         ),
         (
@@ -468,5 +487,52 @@ mod tests {
         let bad_crc = build_mcap(&[1_000_000_000, 1_010_000_000], true);
         let r_crc = stream_check_mcap(bad_crc.as_slice(), 50).unwrap();
         assert_eq!(r_crc.report.verdict, McapCheckVerdict::VetoCrcMismatch);
+    }
+
+    #[test]
+    fn compressed_chunk_fails_closed_and_epoch_timestamps_keep_exact_ns_in_json() {
+        // Regression from 424db58: 64-bit epoch timestamps past 2^53 must NOT lose precision in JSON.
+        let epoch = build_mcap(&[1_700_000_000_100_000_007, 1_700_000_000_156_000_007], false);
+        let out = stream_check_mcap(epoch.as_slice(), 25).unwrap();
+        assert_eq!(out.report.verdict, McapCheckVerdict::VetoFrameGapExceeded);
+        let js = report_json(&out).to_json_string();
+        assert!(
+            js.contains("\"first_violation_time_ns\":1700000000156000007"),
+            "64-bit integer timestamp must remain exact: {js}"
+        );
+        assert!(
+            js.contains("\"first_violation_time_ns_str\":\"1700000000156000007\""),
+            "RFC 8259 string mirror must remain exact: {js}"
+        );
+
+        // Regression from 424db58: LZ4/Zstd compressed chunk must NOT silently report HOLD_NO_MESSAGES.
+        let mut comp = Vec::new();
+        comp.extend_from_slice(&MCAP_MAGIC);
+        let mut hdr = Vec::new();
+        hdr.extend_from_slice(&4u32.to_le_bytes());
+        hdr.extend_from_slice(b"ros2");
+        hdr.extend_from_slice(&6u32.to_le_bytes());
+        hdr.extend_from_slice(b"simbot");
+        push_rec(&mut comp, MCAP_OP_HEADER, &hdr);
+        let mut chk = Vec::new();
+        chk.extend_from_slice(&0u64.to_le_bytes());
+        chk.extend_from_slice(&0u64.to_le_bytes());
+        chk.extend_from_slice(&16u64.to_le_bytes());
+        chk.extend_from_slice(&0u32.to_le_bytes());
+        chk.extend_from_slice(&4u32.to_le_bytes());
+        chk.extend_from_slice(b"zstd");
+        chk.extend_from_slice(&4u64.to_le_bytes());
+        chk.extend_from_slice(b"fake");
+        push_rec(&mut comp, MCAP_OP_CHUNK, &chk);
+        let crc = crc32_ieee(&comp);
+        push_rec(&mut comp, MCAP_OP_DATA_END, &crc.to_le_bytes());
+        push_rec(&mut comp, MCAP_OP_FOOTER, &[0u8; 20]);
+        comp.extend_from_slice(&MCAP_MAGIC);
+
+        let err = stream_check_mcap(comp.as_slice(), 25).unwrap_err();
+        assert!(
+            err.starts_with("mcap_unsupported_compression:zstd:uninspected_chunks=1"),
+            "unexpected err: {err}"
+        );
     }
 }

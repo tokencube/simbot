@@ -25,8 +25,11 @@ use simbot_core::{
 use crate::json_mini::JsonVal;
 use crate::sha256::{Sha256Hasher, sha256_hex};
 
-/// Ticks are nanoseconds: the analyzer is called with a 1000 MHz "sample rate".
+/// Legacy 1 ns/tick rate used by in-memory `Capture` slices.
 const NS_TICK_RATE_MHZ: u32 = 1_000;
+/// Exact 1 ps/tick rate used by streaming CSV & VCD checkers so sub-nanosecond
+/// edges (e.g. `499.5 ns` vs `500.0 ns`) are subtracted before any display rounding.
+const PS_TICK_RATE_MHZ: u32 = 1_000_000;
 const MAX_SPEC_BYTES: u64 = 1024 * 1024;
 
 const SIGNALS: [(&str, u8); 8] = [
@@ -436,25 +439,25 @@ struct StreamEmitter {
 impl StreamEmitter {
     fn new(spec: &BridgeSpec) -> Self {
         Self {
-            stream: PioProbeStream::new(NS_TICK_RATE_MHZ, spec.low_side, spec.min_deadband_ns),
+            stream: PioProbeStream::new(PS_TICK_RATE_MHZ, spec.low_side, spec.min_deadband_ns),
             pending: None,
             sample_count: 0,
         }
     }
 
-    /// Push a `(tick_ns, mask)` sample, coalescing multiple updates at identical nanosecond tick.
-    fn push(&mut self, tick_ns: u64, mask: u8) {
+    /// Push a `(tick_ps, mask)` sample, coalescing multiple updates at identical picosecond tick.
+    fn push(&mut self, tick_ps: u64, mask: u8) {
         match self.pending {
-            Some((prev_tick, _)) if prev_tick == tick_ns => {
-                self.pending = Some((tick_ns, mask));
+            Some((prev_tick, _)) if prev_tick == tick_ps => {
+                self.pending = Some((tick_ps, mask));
             }
             Some((prev_tick, prev_mask)) => {
                 self.stream.push_tick_u64(prev_tick, prev_mask);
                 self.sample_count = self.sample_count.saturating_add(1);
-                self.pending = Some((tick_ns, mask));
+                self.pending = Some((tick_ps, mask));
             }
             None => {
-                self.pending = Some((tick_ns, mask));
+                self.pending = Some((tick_ps, mask));
             }
         }
     }
@@ -610,9 +613,9 @@ pub fn stream_check_vcd<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
             return Err(format!("vcd_signal_uninitialized:{missing}@{time}"));
         }
         let t0 = *start_time.get_or_insert(time);
-        let ns128 = u128::from(time - t0) * u128::from(timescale_ps) / 1_000;
-        let tick_ns = u64::try_from(ns128).map_err(|_| "capture_span_exceeds_u64_ns".to_string())?;
-        emitter.push(tick_ns, mask);
+        let ps128 = u128::from(time - t0) * u128::from(timescale_ps);
+        let tick_ps = u64::try_from(ps128).map_err(|_| "capture_span_exceeds_u64_ps".to_string())?;
+        emitter.push(tick_ps, mask);
         Ok(())
     };
 
@@ -688,13 +691,14 @@ enum CsvTimeUnit {
     Milliseconds,
     Microseconds,
     Nanoseconds,
+    Picoseconds,
 }
 
 fn detect_csv_time_unit(col: &str) -> Result<CsvTimeUnit, String> {
     let norm = col.trim().trim_matches('"').to_ascii_lowercase();
     if norm == "time" || norm == "t" || norm == "timestamp" {
         return Err(format!(
-            "csv_ambiguous_time_unit:{col} (unitless header forbidden; export explicit unit like 'Time [s]', 'Time [ms]', 'Time [us]', or 'Time [ns]')"
+            "csv_ambiguous_time_unit:{col} (unitless header forbidden; export explicit unit like 'Time [s]', 'Time [ms]', 'Time [us]', 'Time [ns]', or 'Time [ps]')"
         ));
     }
     if norm.contains("[s]") || norm == "time_s" || norm == "seconds" {
@@ -705,14 +709,17 @@ fn detect_csv_time_unit(col: &str) -> Result<CsvTimeUnit, String> {
         Ok(CsvTimeUnit::Microseconds)
     } else if norm.contains("[ns]") || norm == "time_ns" || norm == "timestamp_ns" {
         Ok(CsvTimeUnit::Nanoseconds)
+    } else if norm.contains("[ps]") || norm == "time_ps" || norm == "timestamp_ps" {
+        Ok(CsvTimeUnit::Picoseconds)
     } else {
         Err(format!("csv_unknown_time_column:{col}"))
     }
 }
 
-/// Exact signed integer decimal parser to nanoseconds (no floating-point drift on Saleae `Time [s]`,
-/// including pre-trigger negative timestamps like `-0.000001`).
-fn parse_csv_time_to_ns(raw: &str, unit: CsvTimeUnit) -> Result<i128, String> {
+/// Exact signed integer decimal parser to picoseconds (`i128`):
+/// preserves sub-nanosecond edges (e.g. `499.5 ns`, negative pre-trigger `-249.5 ns`) with zero
+/// pre-subtraction truncation, and fails closed if any non-zero sub-picosecond digit is present.
+fn parse_csv_time_to_ps(raw: &str, unit: CsvTimeUnit) -> Result<i128, String> {
     let s = raw.trim().trim_matches('"');
     if s.is_empty() {
         return Err(format!("csv_bad_timestamp:{raw}"));
@@ -728,10 +735,11 @@ fn parse_csv_time_to_ns(raw: &str, unit: CsvTimeUnit) -> Result<i128, String> {
         return Err(format!("csv_bad_timestamp:{raw}"));
     }
     let scale_pow10: i32 = match unit {
-        CsvTimeUnit::Seconds => 9,
-        CsvTimeUnit::Milliseconds => 6,
-        CsvTimeUnit::Microseconds => 3,
-        CsvTimeUnit::Nanoseconds => 0,
+        CsvTimeUnit::Seconds => 12,
+        CsvTimeUnit::Milliseconds => 9,
+        CsvTimeUnit::Microseconds => 6,
+        CsvTimeUnit::Nanoseconds => 3,
+        CsvTimeUnit::Picoseconds => 0,
     };
     let (mantissa, exp_part) = match unsigned.find(['e', 'E']) {
         Some(idx) => (
@@ -771,6 +779,9 @@ fn parse_csv_time_to_ns(raw: &str, unit: CsvTimeUnit) -> Result<i128, String> {
         }
     } else {
         for _ in 0..(-total_exp) {
+            if val % 10 != 0 {
+                return Err(format!("csv_sub_picosecond_precision_unsupported:{raw}"));
+            }
             val /= 10;
         }
     }
@@ -818,8 +829,8 @@ pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
 
     let (_, base_mask, assumed) = default_mask_and_assumed(spec);
     let mut emitter = StreamEmitter::new(spec);
-    let mut prev_ns: Option<i128> = None;
-    let mut start_ns: Option<i128> = None;
+    let mut prev_ps: Option<i128> = None;
+    let mut start_ps: Option<i128> = None;
     let mut row_num: u64 = 1;
 
     loop {
@@ -836,15 +847,15 @@ pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
             continue;
         }
         let fields: Vec<&str> = trimmed.split(',').collect();
-        let ns = parse_csv_time_to_ns(fields[0], time_unit)?;
-        if let Some(prev) = prev_ns {
-            if ns < prev {
+        let ps = parse_csv_time_to_ps(fields[0], time_unit)?;
+        if let Some(prev) = prev_ps {
+            if ps < prev {
                 return Err(format!("csv_time_not_monotonic:row_{row_num}"));
             }
         }
-        prev_ns = Some(ns);
-        let t0 = *start_ns.get_or_insert(ns);
-        let rel_ns = u64::try_from(ns - t0).map_err(|_| "csv_capture_span_exceeds_u64_ns".to_string())?;
+        prev_ps = Some(ps);
+        let t0 = *start_ps.get_or_insert(ps);
+        let rel_ps = u64::try_from(ps - t0).map_err(|_| "csv_capture_span_exceeds_u64_ps".to_string())?;
         let mut mask = base_mask;
         for &(col_idx, bit) in &col_map {
             let val = fields
@@ -857,7 +868,7 @@ pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
                 other => return Err(format!("csv_bad_level:{other}@row_{row_num}")),
             }
         }
-        emitter.push(rel_ns, mask);
+        emitter.push(rel_ps, mask);
     }
 
     let (report, sample_count) = emitter.finish();
@@ -865,8 +876,8 @@ pub fn stream_check_csv<R: Read>(reader: R, spec: &BridgeSpec) -> Result<StreamO
     Ok(StreamOutcome {
         report,
         format: "csv",
-        timescale_ps: 1_000,
-        start_vcd_time: start_ns.unwrap_or(0).max(0) as u64,
+        timescale_ps: 1,
+        start_vcd_time: (start_ps.unwrap_or(0) / 1_000).max(0) as u64,
         sample_count,
         assumed,
         bytes_processed,
@@ -920,6 +931,16 @@ pub fn report_json(
     stream_report_json(&outcome, spec, spec_sha256)
 }
 
+/// Convert `report.first_violation_tick` to nanoseconds using the stream's exact `sample_rate_mhz`.
+pub fn first_violation_ns(report: &PioProbeReport) -> Option<u64> {
+    let t = report.first_violation_tick?;
+    if report.sample_rate_mhz == 0 {
+        return None;
+    }
+    let ns = (u128::from(t) * 1_000u128) / u128::from(report.sample_rate_mhz);
+    Some(ns.min(u128::from(u64::MAX)) as u64)
+}
+
 /// Build the `simbot-pwm-check/1` JSON report from a streaming check outcome.
 pub fn stream_report_json(outcome: &StreamOutcome, spec: &BridgeSpec, spec_sha256: &str) -> JsonVal {
     let report = &outcome.report;
@@ -935,15 +956,30 @@ pub fn stream_report_json(outcome: &StreamOutcome, spec: &BridgeSpec, spec_sha25
         }
         _ => Vec::new(),
     };
+    let fv_ns = first_violation_ns(report);
     JsonVal::Obj(vec![
         ("ok".into(), JsonVal::Bool(pass)),
         ("schema".into(), JsonVal::Str("simbot-pwm-check/1".into())),
         ("verdict".into(), JsonVal::Str(report.verdict.code().into())),
         (
             "first_violation_ns".into(),
+            fv_ns.map(JsonVal::U64).unwrap_or(JsonVal::Null),
+        ),
+        (
+            "first_violation_ps".into(),
             report
                 .first_violation_tick
-                .map(|t| JsonVal::Num(t as f64))
+                .map(|t| {
+                    let ps = if report.sample_rate_mhz == PS_TICK_RATE_MHZ {
+                        t
+                    } else if report.sample_rate_mhz > 0 {
+                        ((u128::from(t) * 1_000_000u128) / u128::from(report.sample_rate_mhz))
+                            .min(u128::from(u64::MAX)) as u64
+                    } else {
+                        0
+                    };
+                    JsonVal::U64(ps)
+                })
                 .unwrap_or(JsonVal::Null),
         ),
         ("violating_phases".into(), JsonVal::Arr(phases)),
@@ -1206,10 +1242,10 @@ mod tests {
             out2.report.verdict,
             PioProbeVerdict::VetoShootThrough {
                 phase: 0,
-                first_tick: 1000,
+                first_tick: 1_000_000,
             }
         );
-        assert_eq!(out2.report.first_violation_tick, Some(1000));
+        assert_eq!(first_violation_ns(&out2.report), Some(1000));
         assert!(out2.report.overlap_events >= 1);
     }
 
@@ -1233,7 +1269,7 @@ mod tests {
                 min_deadband_ns: 200
             }
         );
-        assert_eq!(out_ns.report.first_violation_tick, Some(1200));
+        assert_eq!(first_violation_ns(&out_ns.report), Some(1200));
 
         // Capture with violation at 5.0 s (past u32::MAX = 4_294_967_295 ns) must report exact 5_000_000_000 ns.
         let long_csv = "Time [ns],UH,UL\n0,0,0\n4999999800,0,1\n5000000000,1,1\n";
@@ -1244,11 +1280,57 @@ mod tests {
                 min_deadband_ns: 200
             }
         );
-        assert_eq!(out_long.report.first_violation_tick, Some(5_000_000_000));
+        assert_eq!(first_violation_ns(&out_long.report), Some(5_000_000_000));
         let j = stream_report_json(&out_long, &spec, &"0".repeat(64)).to_json_string();
         assert!(
             j.contains("\"first_violation_ns\":5000000000"),
             "JSON must preserve exact 5s ns timestamp: {j}"
         );
+    }
+
+    #[test]
+    fn sub_nanosecond_translation_invariance_and_pre_trigger_exact_boundary() {
+        let spec = parse_bridge_spec(SPEC).unwrap();
+        // Regression from 7eb926b (t056): 499.5 ns deadband MUST veto (never false-pass as 500 ns).
+        let t056 = "Time [ns],UH,UL\n0,0,0\n1000.500,0,1\n1500,1,1\n";
+        let o56 = stream_check_csv(t056.as_bytes(), &spec).unwrap();
+        assert_eq!(
+            o56.report.verdict,
+            PioProbeVerdict::VetoDeadbandTooShort {
+                min_deadband_ns: 499
+            }
+        );
+
+        // Regression from 7eb926b (t062): shifting by +0.5 ns MUST produce identical veto verdict.
+        let t062 = "Time [ns],UH,UL\n0.500,0,0\n1001,0,1\n1500.500,1,1\n";
+        let o62 = stream_check_csv(t062.as_bytes(), &spec).unwrap();
+        assert_eq!(o56.report.verdict, o62.report.verdict);
+
+        // Regression from 7eb926b (t084): pre-trigger negative timestamps with exact 500.0 ns MUST pass.
+        let t084 = "Time [ns],UH,UL\n-1250,0,0\n-249.500,0,1\n250.500,1,1\n";
+        let o84 = stream_check_csv(t084.as_bytes(), &spec).unwrap();
+        assert_eq!(o84.report.verdict, PioProbeVerdict::PassSafeDeadband);
+        assert_eq!(o84.report.min_deadband_ns, 500);
+
+        // 1 ps VCD with 499.5 ns deadband MUST veto (zero /1000 truncation before subtraction).
+        let vcd_1ps = "$timescale 1ps $end\n\
+            $var wire 1 ! UH $end\n\
+            $var wire 1 \" UL $end\n\
+            $enddefinitions $end\n\
+            #0\n0!\n0\"\n\
+            #1000500\n1\"\n\
+            #1500000\n1!\n";
+        let ov = stream_check_vcd(vcd_1ps.as_bytes(), &spec).unwrap();
+        assert_eq!(
+            ov.report.verdict,
+            PioProbeVerdict::VetoDeadbandTooShort {
+                min_deadband_ns: 499
+            }
+        );
+
+        // Non-zero sub-picosecond precision fails closed explicitly rather than silently truncating.
+        let sub_ps = "Time [ps],UH,UL\n0,0,0\n1000.5,0,1\n1500,1,1\n";
+        let err = stream_check_csv(sub_ps.as_bytes(), &spec).unwrap_err();
+        assert!(err.starts_with("csv_sub_picosecond_precision_unsupported"), "{err}");
     }
 }

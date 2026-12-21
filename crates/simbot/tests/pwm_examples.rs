@@ -69,7 +69,16 @@ fn streaming_vcd_matches_in_memory_and_csv_passes() {
     ] {
         let mem = check_capture(&parse_vcd(vcd, &spec).unwrap(), &spec);
         let st = stream_check_vcd(vcd.as_bytes(), &spec).unwrap();
-        assert_eq!(mem, st.report);
+        assert_eq!(mem.verdict.code(), st.report.verdict.code());
+        assert_eq!(mem.total_span_ns, st.report.total_span_ns);
+        assert_eq!(mem.min_deadband_ns, st.report.min_deadband_ns);
+        assert_eq!(mem.max_deadband_ns, st.report.max_deadband_ns);
+        assert_eq!(mem.overlap_events, st.report.overlap_events);
+        assert_eq!(mem.est_switching_hz, st.report.est_switching_hz);
+        assert_eq!(
+            simbot_cli::pwm::first_violation_ns(&mem),
+            simbot_cli::pwm::first_violation_ns(&st.report)
+        );
         assert_eq!(st.format, "vcd");
         assert_eq!(st.bytes_processed, vcd.len() as u64);
     }

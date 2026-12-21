@@ -7,6 +7,7 @@ pub enum JsonVal {
     Null,
     Bool(bool),
     Num(f64),
+    U64(u64),
     Str(String),
     Arr(Vec<JsonVal>),
     Obj(Vec<(String, JsonVal)>),
@@ -37,12 +38,16 @@ impl JsonVal {
     pub fn as_f64(&self) -> Option<f64> {
         match self {
             JsonVal::Num(n) => Some(*n),
+            JsonVal::U64(u) => Some(*u as f64),
             _ => None,
         }
     }
 
     pub fn as_i64(&self) -> Option<i64> {
-        self.as_f64().map(|n| n.round() as i64)
+        match self {
+            JsonVal::U64(u) => i64::try_from(*u).ok(),
+            _ => self.as_f64().map(|n| n.round() as i64),
+        }
     }
 
     pub fn as_arr(&self) -> Option<&[JsonVal]> {
@@ -80,6 +85,7 @@ impl JsonVal {
                     out.push_str("null");
                 }
             }
+            JsonVal::U64(u) => out.push_str(&format!("{u}")),
             JsonVal::Str(s) => {
                 out.push('"');
                 for ch in s.chars() {

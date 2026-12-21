@@ -126,6 +126,12 @@ pub fn list_mcp_tools() -> JsonVal {
                 vec![("target", "string", "Bind target such as 127.0.0.1:18420 or 0.0.0.0:5555")],
                 &["target"],
             ),
+            tool_def(
+                "simbot_tqk_run",
+                "Run Simbot's 14-requirement ISO 26262-8 / DO-330 TQL-5 self-qualification suite on the live binary and return a SHA-256 bound receipt.",
+                vec![],
+                &[],
+            ),
         ]),
     )])
 }
@@ -283,6 +289,10 @@ fn call_mcp_tool(name: &str, args: &JsonVal) -> (bool, String) {
                 ),
             ]);
             (false, j.to_json_string())
+        }
+        "simbot_tqk_run" => {
+            let (ok, j) = crate::tqk::build_tqk_json();
+            (!ok, j.to_json_string())
         }
         other => (true, format!("{{\"ok\":false,\"error\":\"unknown_mcp_tool:{other}\"}}")),
     }

@@ -1,9 +1,10 @@
 //! `#![no_std]` Shan IO (善 IO) Unified `I -> Compiler/Safety Gate -> O` Kernel.
 //!
-//! - `I` (Input — Generalized Sensors & Multi-Sensor Fusion):
-//!   - L0 Physical Silicon Sensors (IMU, encoders, shunts, pressure, LiDAR, scope traces)
-//!   - L1 Executable Code & Netlist Sensors (firmware pin maps, KiCad netlists, BOM/CPL, `wiring.toml`)
-//!   - L2 Spec, Datasheet & Regulatory Sensors (vendor electrical tables, `hardware.md`, safety clauses)
+//! - `I` (Input — 4-Layer Generalized Sensors & Multi-Sensor Fusion):
+//!   - L0 Physical, Chemical, Mechanical Laws & Lean Formal Invariants
+//!   - L1 Physical Silicon & Environmental Sensors (IMU, encoders, shunts, pressure, LiDAR, scope traces)
+//!   - L2 Executable Code, Netlists, CAD/BOM & Build Artifacts (firmware pin maps, KiCad netlists, `wiring.toml`)
+//!   - L3 Datasheets, Regulatory Clauses, Environment & Human Preferences (`hardware.md`, GB/EU machinery rules)
 //!
 //! Cross-modal disagreement between docs, code, and silicon is treated as sensor-fusion divergence.
 //! - `O` (Output): Irreversible physical actuators — electric motors (FOC/BLDC/stepper)

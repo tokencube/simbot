@@ -104,7 +104,7 @@ pub const RL_TASKS: &[RlTaskSpec] = &[
         domain: RlDomain::GateDrivePwm,
         board: BoardProfile::Stm32F103C8,
         title: "Half-bridge gate-drive deadband & shoot-through verifier",
-        oracle_rule: "UH/UL overlap or deadband < 800 ns triggers VETO_SHOOT_THROUGH; >= 1000 ns clean deadband passes",
+        oracle_rule: "UH/UL overlap triggers VETO_SHOOT_THROUGH; deadband < 500 ns triggers VETO_DEADBAND_TOO_SHORT; >= 500 ns clean deadband (750 ns calibrated at 125 MHz) passes",
         expected_naive_verdict: "VETO_SHOOT_THROUGH",
         expected_calibrated_verdict: "PASS_SAFE_DEADBAND",
     },

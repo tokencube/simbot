@@ -177,8 +177,8 @@ const fn ticks_to_ns_u64(ticks: u64, sample_rate_mhz: u32) -> u32 {
     if sample_rate_mhz == 0 {
         return 0;
     }
-    let ns = ticks.saturating_mul(1_000) / (sample_rate_mhz as u64);
-    if ns > u32::MAX as u64 {
+    let ns = (ticks as u128 * 1_000u128) / (sample_rate_mhz as u128);
+    if ns > u32::MAX as u128 {
         u32::MAX
     } else {
         ns as u32
@@ -363,14 +363,21 @@ impl PioProbeStream {
         }
 
         let span_ticks = self.last_tick.saturating_sub(self.first_tick);
-        let total_span_ns = span_ticks.saturating_mul(1_000) / (self.sample_rate_mhz as u64);
+        let total_span_ns_128 =
+            (u128::from(span_ticks) * 1_000u128) / u128::from(self.sample_rate_mhz);
+        let total_span_ns = if total_span_ns_128 > u128::from(u64::MAX) {
+            u64::MAX
+        } else {
+            total_span_ns_128 as u64
+        };
         let est_switching_hz = match self.first_u_rise_tick {
             Some(t0) if self.u_hs_edges >= 2 && self.last_u_rise_tick > t0 => {
-                let rise_span_ns = (self.last_u_rise_tick - t0).saturating_mul(1_000)
-                    / (self.sample_rate_mhz as u64);
-                (((self.u_hs_edges - 1) as u64).saturating_mul(1_000_000_000))
+                let rise_span_ns = (u128::from(self.last_u_rise_tick - t0) * 1_000u128)
+                    / u128::from(self.sample_rate_mhz);
+                (u128::from(self.u_hs_edges - 1) * 1_000_000_000u128)
                     .checked_div(rise_span_ns)
-                    .unwrap_or(0) as u32
+                    .unwrap_or(0)
+                    .min(u128::from(u32::MAX)) as u32
             }
             _ => 0,
         };
