@@ -38,9 +38,15 @@ fn version_and_list_boards_expose_sha256_and_all_four_boards() {
         .iter()
         .filter_map(|x| x.get("board").and_then(JsonVal::as_str))
         .collect();
-    for expected in ["xiao-esp32c5", "xiao-esp32s3", "stm32f103c8", "stm32f405", "hd-rk3506-evb"] {
+    for expected in [
+        "xiao-esp32c5", "xiao-esp32s3", "esp32-s3-devkitc", "esp32-devkit-v1",
+        "stm32f103c8", "stm32f405", "stm32g431cb", "nucleo-f446re",
+        "rp2040-pico", "rp2350-pico2", "arduino-uno-r3", "teensy-4.1",
+        "rpi-4b", "jetson-orin-nano", "hd-rk3506-evb",
+    ] {
         assert!(slugs.contains(&expected), "missing board {expected}: {slugs:?}");
     }
+    assert_eq!(slugs.len(), 15);
     assert!(bj.get("accepted_roles").and_then(JsonVal::as_arr).is_some());
     assert!(bj.get("example_toml").and_then(JsonVal::as_str).is_some());
 }
@@ -142,6 +148,19 @@ fn stm32f405_and_xiao_esp32s3_safety_rules_work_end_to_end() {
     assert_eq!(r4.status.code(), Some(1));
     let r4_out = String::from_utf8_lossy(&r4.stdout);
     assert!(r4_out.contains("VETO_OVERVOLTAGE") && r4_out.contains("\"pin_max_mv\":1800"), "{r4_out}");
+
+    // Teensy 4.1 5V into 3.3V-only pin must veto; Nucleo-F446RE TIM1+BKIN passes; XIAO-C5 D2 ADC vetoes
+    let t41_5v = dir.join("t41_5v.toml");
+    std::fs::write(&t41_5v, "board = \"teensy-4.1\"\n[[wire]]\nsignal = \"S5V\"\npin = \"D2\"\nrole = \"pwm\"\nvoltage_mv = 5000\n").unwrap();
+    let r5 = Command::new(bin()).args(["pin-check", t41_5v.to_str().unwrap()]).output().unwrap();
+    assert_eq!(r5.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&r5.stdout).contains("VETO_OVERVOLTAGE"));
+
+    let c5_bad_adc = dir.join("c5_d2_adc.toml");
+    std::fs::write(&c5_bad_adc, "board = \"xiao-esp32c5\"\n[[wire]]\nsignal = \"BAD_ADC\"\npin = \"D2\"\nrole = \"adc\"\nvoltage_mv = 3300\n").unwrap();
+    let r6 = Command::new(bin()).args(["pin-check", c5_bad_adc.to_str().unwrap()]).output().unwrap();
+    assert_eq!(r6.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&r6.stdout).contains("VETO_CAPABILITY_MISMATCH"));
 
     let _ = std::fs::remove_dir_all(&dir);
 }

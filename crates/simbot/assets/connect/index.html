@@ -190,10 +190,23 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
           <div class="card-sub" id="twinMeta">14 castellated pins · 3.3V logic · Click any pad or wire preset</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <div class="seg" role="tablist" aria-label="Board Profile">
-            <button type="button" data-board="xiao-esp32c5" class="active">XIAO-C5</button>
-            <button type="button" data-board="hd-rk3506-evb">HD-RK3506-EVB</button>
-          </div>
+          <select id="boardSelect" aria-label="Classic board profile (15 built-in)" style="padding:4px 8px;border:1px solid var(--line-strong);border-radius:7px;background:var(--panel);color:var(--fg);font:inherit;font-size:.78rem;font-weight:600">
+            <option value="xiao-esp32c5">1. Seeed XIAO ESP32-C5 (Desk Verified)</option>
+            <option value="hd-rk3506-evb">2. HD-RK3506-EVB V1 (1.8V/3.3V Verified)</option>
+            <option value="nucleo-f446re">3. ST NUCLEO-F446RE (UK/Cambridge Lab)</option>
+            <option value="stm32f405">4. STM32F405RGT6 (VESC / ODrive FOC)</option>
+            <option value="stm32f103c8">5. STM32F103C8T6 (Blue Pill / Hoverboard)</option>
+            <option value="stm32g431cb">6. STM32G431CB (B-G431B-ESC1 FOC)</option>
+            <option value="rp2040-pico">7. Raspberry Pi Pico (RP2040 · 8ns PIO)</option>
+            <option value="rp2350-pico2">8. Raspberry Pi Pico 2 (RP2350)</option>
+            <option value="xiao-esp32s3">9. Seeed XIAO ESP32-S3</option>
+            <option value="esp32-s3-devkitc">10. ESP32-S3-DevKitC-1</option>
+            <option value="esp32-devkit-v1">11. ESP32-WROOM-32 DevKit v1</option>
+            <option value="arduino-uno-r3">12. Arduino Uno R3 (5.0V Logic)</option>
+            <option value="teensy-4.1">13. PJRC Teensy 4.1 (Strict 3.3V)</option>
+            <option value="rpi-4b">14. Raspberry Pi 4B / 5 (40-pin 3.3V)</option>
+            <option value="jetson-orin-nano">15. NVIDIA Jetson Orin Nano (J12 40-pin)</option>
+          </select>
           <span class="pill" id="powerPill">power: unknown</span>
         </div>
       </div>
@@ -502,9 +515,9 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       logicMv: 3300,
       hasOled: true,
       pins: [
-        { name: 'D0',  side: 'left',  idx: 0, gpio: 1,  alias: 'GPIO1',  role: 'pwm_probe_uh', maxMv: 3300, caps: ['digital_in','digital_out','adc','pwm'], note: 'ADC · LP_IO · 3.3V max · PWM Probe UH' },
-        { name: 'D1',  side: 'left',  idx: 1, gpio: 0,  alias: 'GPIO0',  role: 'pwm_probe_ul', maxMv: 3300, caps: ['digital_in','digital_out','adc','pwm'], note: 'ADC · LP_IO · 3.3V max · PWM Probe UL' },
-        { name: 'D2',  side: 'left',  idx: 2, gpio: 25, alias: 'GPIO25', role: 'pwm_probe_vh', maxMv: 3300, caps: ['digital_in','digital_out','adc','pwm','i2c'], note: 'ADC · PWM · 3.3V max · PWM Probe VH' },
+        { name: 'D0',  side: 'left',  idx: 0, gpio: 1,  alias: 'GPIO1',  role: 'pwm_probe_uh', maxMv: 3300, caps: ['digital_in','digital_out','adc','pwm'], note: 'ADC1_CH0 · LP_IO · 3.3V max · PWM Probe UH' },
+        { name: 'D1',  side: 'left',  idx: 1, gpio: 0,  alias: 'GPIO0',  role: 'pwm_probe_ul', maxMv: 3300, caps: ['digital_in','digital_out','pwm'], note: 'LP_IO (no external ADC) · 3.3V max · PWM Probe UL' },
+        { name: 'D2',  side: 'left',  idx: 2, gpio: 25, alias: 'GPIO25', role: 'pwm_probe_vh', maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], note: 'Digital/PWM/I2C (no ADC) · 3.3V max · PWM Probe VH' },
         { name: 'D3',  side: 'left',  idx: 3, gpio: 7,  alias: 'GPIO7',  role: 'pwm_probe_vl', maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c','spi'], strapping: true, note: 'SPI_SS · GPIO7 (Seeed & Espressif verified; strapping pin; GPIO26 is internal BAT_EN)' },
         { name: 'D4',  side: 'left',  idx: 4, gpio: 23, alias: 'GPIO23', role: 'oled_sda',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], note: 'I2C SDA (SSD1306 OLED) · 3.3V' },
         { name: 'D5',  side: 'left',  idx: 5, gpio: 24, alias: 'GPIO24', role: 'oled_scl',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], note: 'I2C SCL (SSD1306 OLED) · 3.3V' },
@@ -543,6 +556,190 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       ]
     }
   };
+
+  // Compact specs for the additional 13 classic built-in boards (all 15 synchronized with simbot-core::pin_check)
+  function mkClassic(slug, title, core, logicMv, color, badge, pinRows) {
+    return {
+      slug, title, core, logicMv, pcbColor: color, badge, hasOled: false,
+      metaEn: `${core} · ${logicMv / 1000}V nominal · ${pinRows.length} guarded pins · simbot-core parity`,
+      metaZh: `${core} · 标称 ${logicMv / 1000}V · ${pinRows.length} 组电气护栏 · 与 Rust pin-check 同源`,
+      pins: pinRows.map((r, i) => ({
+        name: r[0], alias: r[1], maxMv: r[2], caps: r[3],
+        role: r[4], note: r[5], strapping: Boolean(r[6]), reserved: Boolean(r[7]),
+        gpio: null, side: i < Math.ceil(pinRows.length / 2) ? 'left' : 'right',
+        idx: i < Math.ceil(pinRows.length / 2) ? i : (i - Math.ceil(pinRows.length / 2))
+      }))
+    };
+  }
+  [
+    mkClassic('nucleo-f446re', 'ST NUCLEO-F446RE · UK Lab Board', 'ARM Cortex-M4 180MHz', 3300, '#1e3a5f', 'TIM1 + BKIN · 3.3V ADC / 5V-FT', [
+      ['A0','PA0',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V non-FT ADC'],
+      ['A1','PA1',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V non-FT ADC'],
+      ['A4','PC1',3300,['digital_in','digital_out','adc'],'adc_in','3.3V non-FT ADC'],
+      ['D7','PA8',5000,['digital_in','digital_out','pwm','bridge_high'],'tim1_ch1','5V-FT · TIM1_CH1'],
+      ['D8','PA9',5000,['digital_in','digital_out','pwm','bridge_high','uart'],'tim1_ch2','5V-FT · TIM1_CH2'],
+      ['PB12','TIM1_BKIN',5000,['digital_in','digital_out','bkin','spi'],'bkin','Hardware brake input'],
+      ['PB13','TIM1_CH1N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch1n','5V-FT · TIM1_CH1N'],
+      ['PB14','TIM1_CH2N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch2n','5V-FT · TIM1_CH2N'],
+      ['D14','PB9',5000,['digital_in','digital_out','i2c','pwm'],'i2c_sda','I2C1 SDA 5V-FT'],
+      ['D15','PB8',5000,['digital_in','digital_out','i2c','pwm'],'i2c_scl','I2C1 SCL 5V-FT'],
+      ['PA2','STLINK_TX',3300,[],'reserved','ST-Link VCP reserved',false,true],
+      ['PA13','SWDIO',5000,[],'reserved','SWD debug reserved',false,true]
+    ]),
+    mkClassic('stm32f405', 'STM32F405RGT6 · VESC / ODrive FOC', 'ARM Cortex-M4F 168MHz', 3300, '#172554', '3.3V ADC · 5V-FT TIM1 + BKIN', [
+      ['PA0','ADC1_IN0',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V non-FT ADC'],
+      ['PC0','ADC123_IN10',3300,['digital_in','digital_out','adc'],'adc_in','3.3V current sense (no 5V)'],
+      ['PC1','ADC123_IN11',3300,['digital_in','digital_out','adc'],'adc_in','3.3V current sense'],
+      ['PA2','USART2_TX',3300,['digital_in','digital_out','adc','pwm','uart'],'uart_tx','3.3V UART2 TX'],
+      ['PA8','TIM1_CH1',5000,['digital_in','digital_out','pwm','bridge_high'],'tim1_ch1','TIM1 High-side U'],
+      ['PA9','TIM1_CH2',5000,['digital_in','digital_out','pwm','bridge_high','uart'],'tim1_ch2','TIM1 High-side V'],
+      ['PA10','TIM1_CH3',5000,['digital_in','digital_out','pwm','bridge_high','uart'],'tim1_ch3','TIM1 High-side W'],
+      ['PB12','TIM1_BKIN',5000,['digital_in','digital_out','bkin','spi'],'bkin','Mandatory hardware BKIN'],
+      ['PB13','TIM1_CH1N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch1n','TIM1 Low-side U'],
+      ['PB14','TIM1_CH2N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch2n','TIM1 Low-side V'],
+      ['PB15','TIM1_CH3N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch3n','TIM1 Low-side W'],
+      ['PA13','SWDIO',5000,[],'reserved','SWD debug reserved',false,true]
+    ]),
+    mkClassic('stm32f103c8', 'STM32F103C8T6 · Blue Pill / Hoverboard', 'ARM Cortex-M3 72MHz', 3300, '#1e3a8a', '3.3V ADC · 5V-FT TIM1 + BKIN', [
+      ['PA0','ADC_IN0',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V non-FT ADC'],
+      ['PA2','USART2_TX',3300,['digital_in','digital_out','adc','pwm','uart'],'uart_tx','MAVLink2 TX 3.3V'],
+      ['PA3','USART2_RX',3300,['digital_in','digital_out','adc','pwm','uart'],'uart_rx','MAVLink2 RX 3.3V'],
+      ['PA8','TIM1_CH1',5000,['digital_in','digital_out','pwm','bridge_high'],'tim1_ch1','TIM1 High-side'],
+      ['PB6','I2C1_SCL',5000,['digital_in','digital_out','i2c','pwm'],'i2c_scl','MPU6050 SCL'],
+      ['PB7','I2C1_SDA',5000,['digital_in','digital_out','i2c','pwm'],'i2c_sda','MPU6050 SDA'],
+      ['PB12','TIM1_BKIN',5000,['digital_in','digital_out','bkin','spi'],'bkin','Hardware MOE=0 BKIN'],
+      ['PB13','TIM1_CH1N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch1n','TIM1 Low-side'],
+      ['PB14','TIM1_CH2N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch2n','TIM1 Low-side'],
+      ['PB15','TIM1_CH3N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch3n','TIM1 Low-side'],
+      ['PC13','LED',3300,['digital_in','digital_out'],'led','3.3V onboard LED'],
+      ['PA13','SWDIO',5000,[],'reserved','SWD debug reserved',false,true]
+    ]),
+    mkClassic('stm32g431cb', 'STM32G431CB · B-G431B-ESC1 FOC', 'ARM Cortex-M4 170MHz CORDIC', 3300, '#0f2942', '3.3V ADC · 5V-FT TIM1 + BKIN', [
+      ['PA0','ADC12_IN1',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V phase current ADC'],
+      ['PA1','ADC12_IN2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V phase current ADC'],
+      ['PA2','USART2_TX',3300,['digital_in','digital_out','adc','uart'],'uart_tx','3.3V UART TX'],
+      ['PB0','ADC1_IN15',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V VBUS sense'],
+      ['PA8','TIM1_CH1',5000,['digital_in','digital_out','pwm','bridge_high'],'tim1_ch1','TIM1 U High'],
+      ['PA9','TIM1_CH2',5000,['digital_in','digital_out','pwm','bridge_high'],'tim1_ch2','TIM1 V High'],
+      ['PB12','TIM1_BKIN',5000,['digital_in','digital_out','bkin','spi'],'bkin','Hardware brake'],
+      ['PB13','TIM1_CH1N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch1n','TIM1 U Low'],
+      ['PB14','TIM1_CH2N',5000,['digital_in','digital_out','pwm','bridge_low'],'tim1_ch2n','TIM1 V Low'],
+      ['PB6','I2C1_SCL',5000,['digital_in','digital_out','i2c','uart'],'i2c_scl','I2C1 SCL'],
+      ['PB7','I2C1_SDA',5000,['digital_in','digital_out','i2c','uart'],'i2c_sda','I2C1 SDA'],
+      ['PA13','SWDIO',5000,[],'reserved','SWD reserved',false,true]
+    ]),
+    mkClassic('rp2040-pico', 'Raspberry Pi Pico · RP2040 8ns PIO', 'Dual Cortex-M0+ 133MHz · PIO', 3300, '#14532d', '3.3V-ONLY · 8ns PIO PROBE', [
+      ['GP0','UART0_TX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_tx','3.3V UART0 TX'],
+      ['GP1','UART0_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_rx','3.3V UART0 RX'],
+      ['GP2','PIO_UH',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','8ns PIO Probe UH'],
+      ['GP3','PIO_UL',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','8ns PIO Probe UL'],
+      ['GP4','PIO_VH',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','8ns PIO Probe VH'],
+      ['GP5','PIO_VL',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','8ns PIO Probe VL'],
+      ['GP8','PIO_BKIN',3300,['digital_in','digital_out','pwm','uart','i2c','spi','bkin'],'bkin','PIO Hardware BKIN'],
+      ['GP16','SPI0_RX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'spi','SPI0 MISO'],
+      ['GP18','SPI0_SCK',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','SPI0 SCK'],
+      ['GP26','ADC0',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','ADC0 · 3.3V max'],
+      ['GP27','ADC1',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','ADC1 · 3.3V max'],
+      ['GP28','ADC2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','ADC2 · 3.3V max']
+    ]),
+    mkClassic('rp2350-pico2', 'Raspberry Pi Pico 2 · RP2350', 'Dual M33 / Hazard3 RISC-V', 3300, '#166534', '3.3V IO · PIO · NO 5V UNPOWERED', [
+      ['GP0','UART0_TX',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'uart_tx','3.3V UART0 TX'],
+      ['GP2','PIO_UH',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','PIO Probe UH'],
+      ['GP3','PIO_UL',3300,['digital_in','digital_out','pwm','i2c','spi'],'pio_in','PIO Probe UL'],
+      ['GP4','PIO_VH',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','PIO Probe VH'],
+      ['GP5','PIO_VL',3300,['digital_in','digital_out','pwm','uart','i2c','spi'],'pio_in','PIO Probe VL'],
+      ['GP8','PIO_BKIN',3300,['digital_in','digital_out','pwm','uart','i2c','spi','bkin'],'bkin','Hardware BKIN'],
+      ['GP26','ADC0',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','ADC0 · 3.3V max'],
+      ['GP27','ADC1',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','ADC1 · 3.3V max'],
+      ['GP28','ADC2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','ADC2 · 3.3V max'],
+      ['GP18','SPI0_SCK',3300,['digital_in','digital_out','pwm','i2c','spi'],'spi','SPI0 SCK']
+    ]),
+    mkClassic('xiao-esp32s3', 'Seeed XIAO ESP32-S3', 'Dual Xtensa LX7 240MHz', 3300, '#18181b', '3.3V-ONLY · D2/G0/45/46 STRAP', [
+      ['D0','GPIO1',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V ADC/PWM'],
+      ['D1','GPIO2',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V ADC/PWM'],
+      ['D2','GPIO3',3300,['digital_in','digital_out','adc','pwm'],'strapping','Strapping pin · avoid boot pull',true],
+      ['D4','GPIO5',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c_sda','I2C SDA'],
+      ['D5','GPIO6',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c_scl','I2C SCL'],
+      ['D6','GPIO43',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','UART TX'],
+      ['D7','GPIO44',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','UART RX'],
+      ['D8','GPIO7',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','SPI SCK'],
+      ['D10','GPIO9',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','SPI MOSI'],
+      ['USB_DP','GPIO20',3300,[],'reserved','Native USB D+ reserved',false,true]
+    ]),
+    mkClassic('esp32-s3-devkitc', 'Espressif ESP32-S3-DevKitC-1', 'Dual LX7 · Wi-Fi + BLE 5', 3300, '#1c1917', '3.3V-ONLY · USB G19/20 RESERVED', [
+      ['GPIO1','ADC1_CH0',3300,['digital_in','digital_out','adc','pwm','i2c'],'adc_in','3.3V ADC1'],
+      ['GPIO4','ADC1_CH3',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c','I2C / ADC1'],
+      ['GPIO5','ADC1_CH4',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c','I2C / ADC1'],
+      ['GPIO10','FSPICS0',3300,['digital_in','digital_out','adc','pwm','spi'],'spi','FSPI CS'],
+      ['GPIO17','U1TXD',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','UART1 TX'],
+      ['GPIO18','U1RXD',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','UART1 RX'],
+      ['GPIO0','BOOT',3300,['digital_in','digital_out'],'strapping','BOOT strapping pin',true],
+      ['GPIO45','VDD_SPI',3300,['digital_in','digital_out'],'strapping','VDD_SPI strapping pin',true],
+      ['GPIO19','USB_DN',3300,[],'reserved','Native USB D- reserved',false,true],
+      ['GPIO20','USB_DP',3300,[],'reserved','Native USB D+ reserved',false,true]
+    ]),
+    mkClassic('esp32-devkit-v1', 'ESP32-WROOM-32 DevKit v1', 'Dual Xtensa LX6 240MHz', 3300, '#27272a', '3.3V · G6-11 FLASH · G34-39 IN-ONLY', [
+      ['GPIO16','RX2',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','UART2 RX'],
+      ['GPIO17','TX2',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','UART2 TX'],
+      ['GPIO21','I2C_SDA',3300,['digital_in','digital_out','pwm','i2c'],'i2c_sda','Default I2C SDA'],
+      ['GPIO22','I2C_SCL',3300,['digital_in','digital_out','pwm','i2c'],'i2c_scl','Default I2C SCL'],
+      ['GPIO32','ADC1_CH4',3300,['digital_in','digital_out','adc','pwm'],'adc_in','ADC1_CH4 3.3V'],
+      ['GPIO34','ADC1_CH6_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
+      ['GPIO35','ADC1_CH7_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
+      ['GPIO12','MTDI_STRAP',3300,['digital_in','digital_out'],'strapping','Flash voltage strapping pin!',true],
+      ['GPIO0','BOOT',3300,['digital_in','digital_out'],'strapping','BOOT strapping pin',true],
+      ['GPIO6','FLASH_CLK',3300,[],'reserved','Internal SPI Flash reserved',false,true]
+    ]),
+    mkClassic('arduino-uno-r3', 'Arduino Uno R3 · 5.0V Classic', 'ATmega328P 16MHz · 5V Logic', 5000, '#0c4a6e', '5.0V LOGIC · SHIFT FOR 3.3V SENSORS', [
+      ['D0','RX0',5000,[],'reserved','USB-UART RX reserved',false,true],
+      ['D1','TX0',5000,[],'reserved','USB-UART TX reserved',false,true],
+      ['D2','INT0',5000,['digital_in','digital_out'],'gpio','5V digital IO'],
+      ['D3','PWM3',5000,['digital_in','digital_out','pwm'],'pwm','5V PWM'],
+      ['D5','PWM5',5000,['digital_in','digital_out','pwm'],'pwm','5V PWM'],
+      ['D9','PWM9',5000,['digital_in','digital_out','pwm'],'pwm','5V PWM'],
+      ['D10','SPI_SS',5000,['digital_in','digital_out','pwm','spi'],'spi','SPI SS 5V'],
+      ['D11','SPI_MOSI',5000,['digital_in','digital_out','pwm','spi'],'spi','SPI MOSI 5V'],
+      ['A0','PC0',5000,['digital_in','digital_out','adc'],'adc_in','5V 10-bit ADC'],
+      ['A4','I2C_SDA',5000,['digital_in','digital_out','adc','i2c'],'i2c_sda','5V I2C SDA'],
+      ['A5','I2C_SCL',5000,['digital_in','digital_out','adc','i2c'],'i2c_scl','5V I2C SCL']
+    ]),
+    mkClassic('teensy-4.1', 'PJRC Teensy 4.1 · Robotics Flagship', 'ARM Cortex-M7 600MHz', 3300, '#14532d', 'STRICT 3.3V-ONLY · 5V KILLS MCU', [
+      ['D0','RX1',3300,['digital_in','digital_out','pwm','uart'],'uart_rx','3.3V UART1 RX'],
+      ['D1','TX1',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','3.3V UART1 TX'],
+      ['D2','PWM2',3300,['digital_in','digital_out','pwm'],'pwm','3.3V FlexPWM (no 5V)'],
+      ['D3','PWM3',3300,['digital_in','digital_out','pwm'],'pwm','3.3V FlexPWM'],
+      ['D10','CS0',3300,['digital_in','digital_out','pwm','spi'],'spi','SPI0 CS'],
+      ['D11','MOSI0',3300,['digital_in','digital_out','pwm','spi'],'spi','SPI0 MOSI'],
+      ['A0','D14',3300,['digital_in','digital_out','adc','pwm'],'adc_in','3.3V 12-bit ADC'],
+      ['A4','SDA0',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c_sda','3.3V I2C0 SDA'],
+      ['A5','SCL0',3300,['digital_in','digital_out','adc','pwm','i2c'],'i2c_scl','3.3V I2C0 SCL'],
+      ['D22','CAN1_TX',3300,['digital_in','digital_out','adc','pwm'],'can','CAN1 TX 3.3V']
+    ]),
+    mkClassic('rpi-4b', 'Raspberry Pi 4B / 5 · 40-Pin Header', 'Quad Cortex-A72/A76 Linux', 3300, '#166534', 'STRICT 3.3V-ONLY · NO NATIVE ADC', [
+      ['GPIO2','I2C1_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','3.3V I2C1 SDA (1.8k pullup)'],
+      ['GPIO3','I2C1_SCL',3300,['digital_in','digital_out','i2c'],'i2c_scl','3.3V I2C1 SCL'],
+      ['GPIO14','UART0_TX',3300,['digital_in','digital_out','uart'],'uart_tx','3.3V UART0 TX'],
+      ['GPIO15','UART0_RX',3300,['digital_in','digital_out','uart'],'uart_rx','3.3V UART0 RX'],
+      ['GPIO18','PWM0',3300,['digital_in','digital_out','pwm'],'pwm','Hardware PWM0 3.3V'],
+      ['GPIO13','PWM1',3300,['digital_in','digital_out','pwm'],'pwm','Hardware PWM1 3.3V'],
+      ['GPIO10','SPI0_MOSI',3300,['digital_in','digital_out','spi'],'spi','SPI0 MOSI'],
+      ['GPIO11','SPI0_SCLK',3300,['digital_in','digital_out','spi'],'spi','SPI0 SCLK'],
+      ['GPIO0','ID_SD',3300,[],'reserved','HAT ID_EEPROM reserved',false,true],
+      ['GPIO1','ID_SC',3300,[],'reserved','HAT ID_EEPROM reserved',false,true]
+    ]),
+    mkClassic('jetson-orin-nano', 'NVIDIA Jetson Orin Nano · J12 40-Pin', '6-Core ARM A78AE + Ampere GPU', 3300, '#14532d', '3.3V SHIFTED IO · NO NATIVE ADC', [
+      ['PIN3','I2C1_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','3.3V I2C1 SDA'],
+      ['PIN5','I2C1_SCL',3300,['digital_in','digital_out','i2c'],'i2c_scl','3.3V I2C1 SCL'],
+      ['PIN8','UART1_TX',3300,['digital_in','digital_out','uart'],'uart_tx','3.3V UART1 TX'],
+      ['PIN10','UART1_RX',3300,['digital_in','digital_out','uart'],'uart_rx','3.3V UART1 RX'],
+      ['PIN15','PWM0',3300,['digital_in','digital_out','pwm'],'pwm','3.3V PWM0'],
+      ['PIN19','SPI0_MOSI',3300,['digital_in','digital_out','spi'],'spi','3.3V SPI0 MOSI'],
+      ['PIN23','SPI0_SCK',3300,['digital_in','digital_out','spi'],'spi','3.3V SPI0 SCK'],
+      ['PIN27','I2C0_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','3.3V I2C0 SDA'],
+      ['PIN32','PWM1',3300,['digital_in','digital_out','pwm'],'pwm','3.3V PWM1'],
+      ['PIN33','PWM2',3300,['digital_in','digital_out','pwm'],'pwm','3.3V PWM2']
+    ])
+  ].forEach((b) => { BOARDS[b.slug] = b; });
 
   const PRESETS = {
     oled_i2c: {
@@ -993,6 +1190,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
 
     const pinPos = {};
     const isRk = b.slug === 'hd-rk3506-evb';
+    const isC5 = b.slug === 'xiao-esp32c5';
     const pcbX = 108, pcbY = 26, pcbW = 206, pcbH = 282;
 
     let markup = `<defs>
@@ -1001,7 +1199,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       <filter id="ledGlow"><feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     </defs>`;
 
-    if (!isRk) {
+    if (isC5) {
       // Seeed XIAO ESP32-C5 authentic PCB silhouette
       markup += `
         <!-- USB-C metallic shell -->
@@ -1044,7 +1242,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         <text x="211" y="263" text-anchor="middle" fill="#4ade80" font-size="8.2" font-family="monospace" font-weight="700">ALL IO: 3.3V MAX</text>
         <text x="211" y="276" text-anchor="middle" fill="#9fb0c0" font-size="7.3" font-family="monospace">D0-D3: PWM · D4/5: OLED</text>
         <text x="211" y="287" text-anchor="middle" fill="#fbbf24" font-size="7" font-family="monospace">D8/D9 STRAP · D10 BUZZ</text>`;
-    } else {
+    } else if (isRk) {
       // Vanxoak HD-RK3506-EVB V1 industrial green PCB silhouette
       markup += `
         <!-- Dual RJ45 + 12V DC + USB-C OTG top edge -->
@@ -1078,6 +1276,27 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         <text x="211" y="259" text-anchor="middle" fill="#4ade80" font-size="8" font-family="monospace" font-weight="700">UART1-3 / I2C: 3.3V</text>
         <text x="211" y="273" text-anchor="middle" fill="#9fb0c0" font-size="7" font-family="monospace">5× GPIO · PWM0 · MIPI DSI</text>
         <text x="211" y="285" text-anchor="middle" fill="#f87171" font-size="7" font-family="monospace">TTYFIQ0 RESERVED CONSOLE</text>`;
+    } else {
+      // Data-driven classic board PCB silhouette (13 classic boards)
+      const pcbFill = b.pcbColor || '#172554';
+      markup += `
+        <rect x="166" y="4" width="90" height="24" rx="5" fill="url(#pcbMetal)" stroke="#4c5660" stroke-width="1.3"/>
+        <text x="211" y="19" text-anchor="middle" fill="#182026" font-size="8" font-family="monospace" font-weight="700">USB / PWR</text>
+        <rect x="${pcbX}" y="${pcbY}" width="${pcbW}" height="${pcbH}" rx="10" fill="${pcbFill}" stroke="rgba(255,255,255,.22)" stroke-width="2"/>
+        <circle cx="122" cy="40" r="3.5" fill="none" stroke="url(#goldPad)" stroke-width="1.8"/>
+        <circle cx="300" cy="40" r="3.5" fill="none" stroke="url(#goldPad)" stroke-width="1.8"/>
+        <circle cx="122" cy="294" r="3.5" fill="none" stroke="url(#goldPad)" stroke-width="1.8"/>
+        <circle cx="300" cy="294" r="3.5" fill="none" stroke="url(#goldPad)" stroke-width="1.8"/>
+        <rect x="148" y="64" width="126" height="96" rx="6" fill="#161b22" stroke="#5c6873" stroke-width="1.5"/>
+        <text x="211" y="96" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-family="monospace" font-weight="700">${escHtml(b.slug.toUpperCase())}</text>
+        <text x="211" y="114" text-anchor="middle" fill="#86efac" font-size="7.5" font-family="monospace">${escHtml((b.core || '').slice(0, 22))}</text>
+        <text x="211" y="132" text-anchor="middle" fill="#93c5fd" font-size="7.5" font-family="monospace">LOGIC: ${(b.logicMv / 1000).toFixed(1)}V</text>
+        <text x="211" y="148" text-anchor="middle" fill="#cbd5e1" font-size="7" font-family="monospace">simbot-core::pin_check</text>
+        <rect x="148" y="182" width="126" height="86" rx="5" fill="rgba(0,0,0,.32)" stroke="rgba(255,255,255,.16)"/>
+        <text x="211" y="206" text-anchor="middle" fill="#fbbf24" font-size="7.2" font-family="monospace" font-weight="700">${escHtml((b.badge || '').slice(0, 26))}</text>
+        <text x="211" y="226" text-anchor="middle" fill="#cbd5e1" font-size="7.2" font-family="monospace">Click any pad to inspect</text>
+        <text x="211" y="242" text-anchor="middle" fill="#86efac" font-size="7.2" font-family="monospace">Test overvoltage / BKIN</text>
+        <text x="211" y="258" text-anchor="middle" fill="#94a3b8" font-size="7" font-family="monospace">Export wiring.toml offline</text>`;
     }
 
     // Draw external target module block on the right (x=408..532) when wiring is active
@@ -1302,15 +1521,26 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     state.boardSlug = slug;
     const b = curBoard();
     state.selectedPin = b.pins[0].name;
-    document.querySelectorAll('[data-board]').forEach((btn) => btn.classList.toggle('active', btn.getAttribute('data-board') === slug));
+    const bs = $('boardSelect');
+    if (bs) bs.value = slug;
     $('boardTitle').textContent = b.title;
     $('twinMeta').textContent = state.lang === 'zh' ? b.metaZh : b.metaEn;
     $('oledDock').style.display = b.hasOled ? 'flex' : 'none';
     $('quickRpcRow').style.display = (b.slug === 'xiao-esp32c5' && state.connected) ? 'flex' : 'none';
     $('gpioMatrixTitle').textContent = `${b.pins.length}-Pin Electrical Limits (${b.slug})`;
     if (!keepWires) {
-      const defPreset = slug === 'hd-rk3506-evb' ? 'rk3506_gateway' : 'oled_i2c';
-      applyWiringPreset(defPreset);
+      if (slug === 'hd-rk3506-evb') applyWiringPreset('rk3506_gateway');
+      else if (slug === 'xiao-esp32c5') applyWiringPreset('oled_i2c');
+      else {
+        state.activePreset = '';
+        const firstSafe = b.pins.find((p) => !p.rail && !p.reserved && !p.strapping && p.caps.length);
+        state.wires = firstSafe ? [{ signal: `${firstSafe.role.toUpperCase()}_SIG`, pin: firstSafe.name, role: firstSafe.caps[0], voltage_mv: firstSafe.maxMv, pulls_at_boot: false, color: '#4ade80', ext: firstSafe.name }] : [];
+        state.railWires = [];
+        renderWiringUI();
+        renderBoardSvg();
+        renderOledCanvas();
+        showAlert('', false);
+      }
     } else {
       renderWiringUI();
       renderBoardSvg();
@@ -1998,9 +2228,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       renderTransportBar();
     });
   });
-  document.querySelectorAll('[data-board]').forEach((b) => {
-    b.addEventListener('click', () => selectBoard(b.getAttribute('data-board'), false));
-  });
+  $('boardSelect').addEventListener('change', (ev) => selectBoard(ev.target.value, false));
   $('presetSelect').addEventListener('change', (ev) => applyWiringPreset(ev.target.value));
   document.querySelectorAll('[data-oled-mode]').forEach((b) => {
     b.addEventListener('click', () => {

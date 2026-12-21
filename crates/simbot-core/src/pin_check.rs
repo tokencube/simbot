@@ -25,17 +25,48 @@ pub const CAP_LP_IO: u16 = 1 << 9;
 pub const CAP_STRAPPING: u16 = 1 << 10;
 pub const CAP_RESERVED_BUS: u16 = 1 << 11;
 
-/// 支持的内置开发板安全表。
+/// 支持的内置开发板安全表（15 块全球高频经典开发板，覆盖 MCU / FOC / 英国高校 / Linux Edge）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoardProfile {
     XiaoEsp32C5,
     XiaoEsp32S3,
+    Esp32S3DevkitC,
+    Esp32DevkitV1,
     Stm32F103C8,
     Stm32F405,
+    Stm32G431Cb,
+    NucleoF446Re,
+    Rp2040Pico,
+    Rp2350Pico2,
+    ArduinoUnoR3,
+    Teensy41,
+    Rpi4B,
+    JetsonOrinNano,
     HdRk3506Evb,
 }
 
 impl BoardProfile {
+    /// 返回全部内置开发板清单（供 `--list-boards` 与跨端枚举统一消费）。
+    pub const fn all() -> &'static [Self] {
+        &[
+            Self::XiaoEsp32C5,
+            Self::XiaoEsp32S3,
+            Self::Esp32S3DevkitC,
+            Self::Esp32DevkitV1,
+            Self::Stm32F103C8,
+            Self::Stm32F405,
+            Self::Stm32G431Cb,
+            Self::NucleoF446Re,
+            Self::Rp2040Pico,
+            Self::Rp2350Pico2,
+            Self::ArduinoUnoR3,
+            Self::Teensy41,
+            Self::Rpi4B,
+            Self::JetsonOrinNano,
+            Self::HdRk3506Evb,
+        ]
+    }
+
     pub fn parse(name: &str) -> Option<Self> {
         if name.eq_ignore_ascii_case("xiao-esp32c5") || name.eq_ignore_ascii_case("xiao_esp32c5") {
             Some(Self::XiaoEsp32C5)
@@ -43,8 +74,19 @@ impl BoardProfile {
             || name.eq_ignore_ascii_case("xiao_esp32s3")
         {
             Some(Self::XiaoEsp32S3)
+        } else if name.eq_ignore_ascii_case("esp32-s3-devkitc")
+            || name.eq_ignore_ascii_case("esp32-s3-devkitc-1")
+            || name.eq_ignore_ascii_case("esp32s3")
+        {
+            Some(Self::Esp32S3DevkitC)
+        } else if name.eq_ignore_ascii_case("esp32-devkit-v1")
+            || name.eq_ignore_ascii_case("esp32-wroom-32")
+            || name.eq_ignore_ascii_case("esp32")
+        {
+            Some(Self::Esp32DevkitV1)
         } else if name.eq_ignore_ascii_case("stm32f103c8")
             || name.eq_ignore_ascii_case("stm32f103")
+            || name.eq_ignore_ascii_case("bluepill")
             || name.eq_ignore_ascii_case("hoverboard-stm32f103")
         {
             Some(Self::Stm32F103C8)
@@ -54,6 +96,47 @@ impl BoardProfile {
             || name.eq_ignore_ascii_case("odrive-stm32f405")
         {
             Some(Self::Stm32F405)
+        } else if name.eq_ignore_ascii_case("stm32g431cb")
+            || name.eq_ignore_ascii_case("stm32g431")
+            || name.eq_ignore_ascii_case("b-g431b-esc1")
+        {
+            Some(Self::Stm32G431Cb)
+        } else if name.eq_ignore_ascii_case("nucleo-f446re")
+            || name.eq_ignore_ascii_case("stm32f446re")
+            || name.eq_ignore_ascii_case("nucleo-64")
+        {
+            Some(Self::NucleoF446Re)
+        } else if name.eq_ignore_ascii_case("rp2040-pico")
+            || name.eq_ignore_ascii_case("pico")
+            || name.eq_ignore_ascii_case("rp2040")
+        {
+            Some(Self::Rp2040Pico)
+        } else if name.eq_ignore_ascii_case("rp2350-pico2")
+            || name.eq_ignore_ascii_case("pico2")
+            || name.eq_ignore_ascii_case("pico-2")
+            || name.eq_ignore_ascii_case("rp2350")
+        {
+            Some(Self::Rp2350Pico2)
+        } else if name.eq_ignore_ascii_case("arduino-uno-r3")
+            || name.eq_ignore_ascii_case("uno-r3")
+            || name.eq_ignore_ascii_case("arduino-uno")
+        {
+            Some(Self::ArduinoUnoR3)
+        } else if name.eq_ignore_ascii_case("teensy-4.1")
+            || name.eq_ignore_ascii_case("teensy41")
+            || name.eq_ignore_ascii_case("teensy-4.0")
+        {
+            Some(Self::Teensy41)
+        } else if name.eq_ignore_ascii_case("rpi-4b")
+            || name.eq_ignore_ascii_case("pi-4b")
+            || name.eq_ignore_ascii_case("raspberry-pi-4b")
+            || name.eq_ignore_ascii_case("rpi-5")
+        {
+            Some(Self::Rpi4B)
+        } else if name.eq_ignore_ascii_case("jetson-orin-nano")
+            || name.eq_ignore_ascii_case("orin-nano")
+        {
+            Some(Self::JetsonOrinNano)
         } else if name.eq_ignore_ascii_case("hd-rk3506-evb")
             || name.eq_ignore_ascii_case("hd-rk3506-evb-v1")
             || name.eq_ignore_ascii_case("hd-rk3506-evb-v1.1")
@@ -69,22 +152,45 @@ impl BoardProfile {
         match self {
             Self::XiaoEsp32C5 => "xiao-esp32c5",
             Self::XiaoEsp32S3 => "xiao-esp32s3",
+            Self::Esp32S3DevkitC => "esp32-s3-devkitc",
+            Self::Esp32DevkitV1 => "esp32-devkit-v1",
             Self::Stm32F103C8 => "stm32f103c8",
             Self::Stm32F405 => "stm32f405",
+            Self::Stm32G431Cb => "stm32g431cb",
+            Self::NucleoF446Re => "nucleo-f446re",
+            Self::Rp2040Pico => "rp2040-pico",
+            Self::Rp2350Pico2 => "rp2350-pico2",
+            Self::ArduinoUnoR3 => "arduino-uno-r3",
+            Self::Teensy41 => "teensy-4.1",
+            Self::Rpi4B => "rpi-4b",
+            Self::JetsonOrinNano => "jetson-orin-nano",
             Self::HdRk3506Evb => "hd-rk3506-evb",
         }
     }
 
     pub const fn logic_mv(self) -> u16 {
-        3300
+        match self {
+            Self::ArduinoUnoR3 => 5000,
+            _ => 3300,
+        }
     }
 
     pub const fn pins(self) -> &'static [PinSpec] {
         match self {
             Self::XiaoEsp32C5 => XIAO_ESP32_C5_PINS,
             Self::XiaoEsp32S3 => XIAO_ESP32_S3_PINS,
+            Self::Esp32S3DevkitC => ESP32_S3_DEVKITC_PINS,
+            Self::Esp32DevkitV1 => ESP32_DEVKIT_V1_PINS,
             Self::Stm32F103C8 => STM32F103C8_PINS,
             Self::Stm32F405 => STM32F405_PINS,
+            Self::Stm32G431Cb => STM32G431CB_PINS,
+            Self::NucleoF446Re => NUCLEO_F446RE_PINS,
+            Self::Rp2040Pico => RP2040_PICO_PINS,
+            Self::Rp2350Pico2 => RP2350_PICO2_PINS,
+            Self::ArduinoUnoR3 => ARDUINO_UNO_R3_PINS,
+            Self::Teensy41 => TEENSY_41_PINS,
+            Self::Rpi4B => RPI_4B_PINS,
+            Self::JetsonOrinNano => JETSON_ORIN_NANO_PINS,
             Self::HdRk3506Evb => HD_RK3506_EVB_PINS,
         }
     }
@@ -117,11 +223,11 @@ impl PinSpec {
     }
 }
 
-/// Seeed Studio XIAO ESP32-C5 引脚电气表（全脚 3.3V 耐压上限，严禁直连 5V 电平；D3=GPIO7，GPIO26 为片内电池分压开关 BAT_EN 保留不可外接）。
+/// Seeed Studio XIAO ESP32-C5 引脚电气表（全脚 3.3V 耐压上限，仅 D0/GPIO1 对外开放 ADC1，D3=GPIO7，GPIO26 为片内电池分压开关 BAT_EN 保留不可外接）。
 pub const XIAO_ESP32_C5_PINS: &[PinSpec] = &[
     PinSpec { name: "D0", alias: "GPIO1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_LP_IO },
-    PinSpec { name: "D1", alias: "GPIO0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_LP_IO },
-    PinSpec { name: "D2", alias: "GPIO25", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D1", alias: "GPIO0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_LP_IO },
+    PinSpec { name: "D2", alias: "GPIO25", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
     PinSpec { name: "D3", alias: "GPIO7", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI | CAP_STRAPPING },
     PinSpec { name: "D4", alias: "GPIO23", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
     PinSpec { name: "D5", alias: "GPIO24", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
@@ -244,6 +350,194 @@ pub const HD_RK3506_EVB_PINS: &[PinSpec] = &[
     PinSpec { name: "TTYFIQ0_RX", alias: "DEBUG_RX", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
     PinSpec { name: "USB_OTG_DN", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
     PinSpec { name: "USB_OTG_DP", alias: "", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+];
+
+/// Espressif ESP32-S3-DevKitC-1（3.3V-only；原生 USB GPIO19/20 保留，GPIO0/3/45/46 启动脚保护）。
+pub const ESP32_S3_DEVKITC_PINS: &[PinSpec] = &[
+    PinSpec { name: "GPIO1", alias: "ADC1_CH0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GPIO2", alias: "ADC1_CH1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GPIO4", alias: "ADC1_CH3", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GPIO5", alias: "ADC1_CH4", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GPIO6", alias: "ADC1_CH5", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO7", alias: "ADC1_CH6", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO10", alias: "FSPICS0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO11", alias: "FSPID", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO12", alias: "FSPICLK", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO13", alias: "FSPIQ", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO17", alias: "U1TXD", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "GPIO18", alias: "U1RXD", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "GPIO0", alias: "BOOT", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO3", alias: "JTAG_STRAP", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_STRAPPING },
+    PinSpec { name: "GPIO45", alias: "VDD_SPI", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO46", alias: "LOG_STRAP", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO19", alias: "USB_DN", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "GPIO20", alias: "USB_DP", max_mv: 3300, caps: CAP_GPIO | CAP_RESERVED_BUS },
+];
+
+/// 经典 ESP32-WROOM-32 DevKit v1（3.3V-only；GPIO6-11 接内部 SPI Flash 严禁复用，GPIO34/35/36/39 仅输入）。
+pub const ESP32_DEVKIT_V1_PINS: &[PinSpec] = &[
+    PinSpec { name: "GPIO4", alias: "D4", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GPIO16", alias: "RX2", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "GPIO17", alias: "TX2", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "GPIO18", alias: "VSPI_SCK", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO19", alias: "VSPI_MISO", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO21", alias: "I2C_SDA", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GPIO22", alias: "I2C_SCL", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GPIO23", alias: "VSPI_MOSI", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "GPIO25", alias: "DAC1", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "GPIO26", alias: "DAC2", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "GPIO32", alias: "ADC1_CH4", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "GPIO33", alias: "ADC1_CH5", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "GPIO34", alias: "ADC1_CH6_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "GPIO35", alias: "ADC1_CH7_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "GPIO36", alias: "VP_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "GPIO39", alias: "VN_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "GPIO0", alias: "BOOT", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO2", alias: "LED_STRAP", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO12", alias: "MTDI_STRAP", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO15", alias: "MTDO_STRAP", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
+    PinSpec { name: "GPIO6", alias: "FLASH_CLK", max_mv: 3300, caps: CAP_RESERVED_BUS },
+    PinSpec { name: "GPIO11", alias: "FLASH_CMD", max_mv: 3300, caps: CAP_RESERVED_BUS },
+];
+
+/// STM32G431CBU6（B-G431B-ESC1 / SimpleFOC 现代电机控制主力，TIM1 互补半桥 + BKIN + 3.3V ADC）。
+pub const STM32G431CB_PINS: &[PinSpec] = &[
+    PinSpec { name: "PA0", alias: "ADC12_IN1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "PA1", alias: "ADC12_IN2", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "PA2", alias: "USART2_TX", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_UART },
+    PinSpec { name: "PA3", alias: "USART2_RX", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_UART },
+    PinSpec { name: "PB0", alias: "ADC1_IN15", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "PA8", alias: "TIM1_CH1", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H },
+    PinSpec { name: "PA9", alias: "TIM1_CH2", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H },
+    PinSpec { name: "PA10", alias: "TIM1_CH3", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H },
+    PinSpec { name: "PB12", alias: "TIM1_BKIN", max_mv: 5000, caps: CAP_GPIO | CAP_BKIN | CAP_SPI },
+    PinSpec { name: "PB13", alias: "TIM1_CH1N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L },
+    PinSpec { name: "PB14", alias: "TIM1_CH2N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L },
+    PinSpec { name: "PB15", alias: "TIM1_CH3N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L },
+    PinSpec { name: "PB6", alias: "I2C1_SCL", max_mv: 5000, caps: CAP_GPIO | CAP_I2C | CAP_UART },
+    PinSpec { name: "PB7", alias: "I2C1_SDA", max_mv: 5000, caps: CAP_GPIO | CAP_I2C | CAP_UART },
+    PinSpec { name: "PA13", alias: "SWDIO", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "PA14", alias: "SWCLK", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
+];
+
+/// ST NUCLEO-F446RE（英国高校与剑桥工程系高频教学板，含 Arduino 排母、TIM1 互补半桥 + BKIN + 3.3V ADC）。
+pub const NUCLEO_F446RE_PINS: &[PinSpec] = &[
+    PinSpec { name: "A0", alias: "PA0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "A1", alias: "PA1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "A2", alias: "PA4", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_SPI },
+    PinSpec { name: "A3", alias: "PB0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "A4", alias: "PC1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "A5", alias: "PC0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "D7", alias: "PA8", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H },
+    PinSpec { name: "D8", alias: "PA9", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H | CAP_UART },
+    PinSpec { name: "D2", alias: "PA10", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_H | CAP_UART },
+    PinSpec { name: "PB12", alias: "TIM1_BKIN", max_mv: 5000, caps: CAP_GPIO | CAP_BKIN | CAP_SPI },
+    PinSpec { name: "PB13", alias: "TIM1_CH1N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L },
+    PinSpec { name: "PB14", alias: "TIM1_CH2N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L },
+    PinSpec { name: "PB15", alias: "TIM1_CH3N", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_BRIDGE_L },
+    PinSpec { name: "D14", alias: "PB9", max_mv: 5000, caps: CAP_GPIO | CAP_I2C | CAP_PWM },
+    PinSpec { name: "D15", alias: "PB8", max_mv: 5000, caps: CAP_GPIO | CAP_I2C | CAP_PWM },
+    PinSpec { name: "PA2", alias: "STLINK_TX", max_mv: 3300, caps: CAP_GPIO | CAP_UART | CAP_RESERVED_BUS },
+    PinSpec { name: "PA3", alias: "STLINK_RX", max_mv: 3300, caps: CAP_GPIO | CAP_UART | CAP_RESERVED_BUS },
+    PinSpec { name: "PA13", alias: "SWDIO", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
+    PinSpec { name: "PA14", alias: "SWCLK", max_mv: 5000, caps: CAP_GPIO | CAP_RESERVED_BUS },
+];
+
+/// Raspberry Pi Pico (RP2040 · 8 ns PIO 抓波主力；全脚严格 3.3V 上限，仅 GP26/27/28 支持 ADC)。
+pub const RP2040_PICO_PINS: &[PinSpec] = &[
+    PinSpec { name: "GP0", alias: "UART0_TX", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP1", alias: "UART0_RX", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP2", alias: "PIO_UH", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP3", alias: "PIO_UL", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP4", alias: "PIO_VH", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP5", alias: "PIO_VL", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP6", alias: "PIO_WH", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP7", alias: "PIO_WL", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP8", alias: "PIO_BKIN", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI | CAP_BKIN },
+    PinSpec { name: "GP16", alias: "SPI0_RX", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP17", alias: "SPI0_CS", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP18", alias: "SPI0_SCK", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP19", alias: "SPI0_TX", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI },
+    PinSpec { name: "GP26", alias: "ADC0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GP27", alias: "ADC1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "GP28", alias: "ADC2", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+];
+
+/// Raspberry Pi Pico 2 (RP2350 · 3.3V IO，仅 GP26/27/28 支持 ADC，断电时禁止 5V 灌入)。
+pub const RP2350_PICO2_PINS: &[PinSpec] = RP2040_PICO_PINS;
+
+/// Arduino Uno R3 (ATmega328P · 经典 5V 逻辑；D0/D1 接 USB-UART 保留，D3/5/6/9/10/11 支持 PWM)。
+pub const ARDUINO_UNO_R3_PINS: &[PinSpec] = &[
+    PinSpec { name: "D0", alias: "RX0", max_mv: 5000, caps: CAP_GPIO | CAP_UART | CAP_RESERVED_BUS },
+    PinSpec { name: "D1", alias: "TX0", max_mv: 5000, caps: CAP_GPIO | CAP_UART | CAP_RESERVED_BUS },
+    PinSpec { name: "D2", alias: "INT0", max_mv: 5000, caps: CAP_GPIO },
+    PinSpec { name: "D3", alias: "PWM3", max_mv: 5000, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "D4", alias: "IO4", max_mv: 5000, caps: CAP_GPIO },
+    PinSpec { name: "D5", alias: "PWM5", max_mv: 5000, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "D6", alias: "PWM6", max_mv: 5000, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "D9", alias: "PWM9", max_mv: 5000, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "D10", alias: "SPI_SS", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D11", alias: "SPI_MOSI", max_mv: 5000, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D12", alias: "SPI_MISO", max_mv: 5000, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "D13", alias: "SPI_SCK", max_mv: 5000, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "A0", alias: "PC0", max_mv: 5000, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "A1", alias: "PC1", max_mv: 5000, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "A4", alias: "I2C_SDA", max_mv: 5000, caps: CAP_GPIO | CAP_ADC | CAP_I2C },
+    PinSpec { name: "A5", alias: "I2C_SCL", max_mv: 5000, caps: CAP_GPIO | CAP_ADC | CAP_I2C },
+];
+
+/// PJRC Teensy 4.1 (i.MX RT1062 600MHz · 机器人高频控制板，严格 3.3V-only，5V 灌入即烧芯片)。
+pub const TEENSY_41_PINS: &[PinSpec] = &[
+    PinSpec { name: "D0", alias: "RX1", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "D1", alias: "TX1", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "D2", alias: "PWM2", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "D3", alias: "PWM3", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "D10", alias: "CS0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D11", alias: "MOSI0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D12", alias: "MISO0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "D13", alias: "SCK0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "A0", alias: "D14", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "A1", alias: "D15", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "A4", alias: "SDA0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "A5", alias: "SCL0", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D22", alias: "CAN1_TX", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+    PinSpec { name: "D23", alias: "CAN1_RX", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
+];
+
+/// Raspberry Pi 4B / 5 40-pin GPIO 排母（全脚严格 3.3V-only，无内置 ADC，GPIO0/1 ID_EEPROM 保留）。
+pub const RPI_4B_PINS: &[PinSpec] = &[
+    PinSpec { name: "GPIO2", alias: "I2C1_SDA", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "GPIO3", alias: "I2C1_SCL", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "GPIO4", alias: "GPCLK0", max_mv: 3300, caps: CAP_GPIO },
+    PinSpec { name: "GPIO14", alias: "UART0_TX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "GPIO15", alias: "UART0_RX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "GPIO17", alias: "PIN11", max_mv: 3300, caps: CAP_GPIO },
+    PinSpec { name: "GPIO18", alias: "PWM0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "GPIO12", alias: "PWM0_ALT", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "GPIO13", alias: "PWM1", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "GPIO10", alias: "SPI0_MOSI", max_mv: 3300, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "GPIO9", alias: "SPI0_MISO", max_mv: 3300, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "GPIO11", alias: "SPI0_SCLK", max_mv: 3300, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "GPIO8", alias: "SPI0_CE0", max_mv: 3300, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "GPIO0", alias: "ID_SD", max_mv: 3300, caps: CAP_I2C | CAP_RESERVED_BUS },
+    PinSpec { name: "GPIO1", alias: "ID_SC", max_mv: 3300, caps: CAP_I2C | CAP_RESERVED_BUS },
+];
+
+/// NVIDIA Jetson Orin Nano 40-pin J12 排母（外口经电平转换 3.3V，无原生 ADC，高阻负载优先）。
+pub const JETSON_ORIN_NANO_PINS: &[PinSpec] = &[
+    PinSpec { name: "PIN3", alias: "I2C1_SDA", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "PIN5", alias: "I2C1_SCL", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "PIN8", alias: "UART1_TX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "PIN10", alias: "UART1_RX", max_mv: 3300, caps: CAP_GPIO | CAP_UART },
+    PinSpec { name: "PIN15", alias: "PWM0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "PIN19", alias: "SPI0_MOSI", max_mv: 3300, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "PIN21", alias: "SPI0_MISO", max_mv: 3300, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "PIN23", alias: "SPI0_SCK", max_mv: 3300, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "PIN24", alias: "SPI0_CS0", max_mv: 3300, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "PIN27", alias: "I2C0_SDA", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "PIN28", alias: "I2C0_SCL", max_mv: 3300, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "PIN32", alias: "PWM1", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "PIN33", alias: "PWM2", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
 ];
 
 /// 单条接线声明的信号用途。
