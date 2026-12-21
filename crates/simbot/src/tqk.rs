@@ -15,6 +15,7 @@ use simbot_core::run_tqk_self_qualification;
 
 use crate::json_mini::JsonVal;
 use crate::sha256::sha256_hex;
+use crate::style;
 
 fn current_binary_sha256() -> String {
     env::current_exe()
@@ -124,20 +125,33 @@ pub fn cmd_tqk(args: &[String]) {
         let us = j.get("elapsed_us").and_then(JsonVal::as_i64).unwrap_or(0);
         let ver = j.get("version").and_then(JsonVal::as_str).unwrap_or("");
         let bsha = j.get("binary_sha256").and_then(JsonVal::as_str).unwrap_or("");
+        let badge = if all_ok {
+            style::ok(&format!("✓ {passed}/{total} PASS"))
+        } else {
+            style::err(&format!("✗ {passed}/{total} FAIL"))
+        };
         println!(
-            "simbot tqk (v{ver} · {}/{} PASS · {us} us · ISO 26262-8 / DO-330 TQL-5 Readiness)",
-            passed, total
+            "{} {}  {}  {}  {}",
+            style::bold("simbot tqk"),
+            style::dim(&format!("v{ver}")),
+            badge,
+            style::dim(&format!("{us} us")),
+            style::dim("ISO 26262-8 / DO-330 TQL-5 Readiness")
         );
-        println!("  binary_sha256 : {bsha}");
+        println!("  {} {}", style::dim("binary_sha256:"), style::dim(bsha));
         if let Some(arr) = j.get("checks").and_then(JsonVal::as_arr) {
             for c in arr {
                 let id = c.get("req_id").and_then(JsonVal::as_str).unwrap_or("");
                 let ok = c.get("passed").and_then(JsonVal::as_bool).unwrap_or(false);
                 let title = c.get("title").and_then(JsonVal::as_str).unwrap_or("");
-                println!("  [{}] {}  {}", if ok { "PASS" } else { "FAIL" }, id, title);
+                let mark = if ok { style::ok("✓ PASS") } else { style::err("✗ FAIL") };
+                println!("  {mark}  {}  {title}", style::cmd(id));
             }
         }
-        println!("  note          : third_party_certification=not_certified | physical_acceptance=not_evaluated");
+        println!(
+            "  {}",
+            style::dim("note: third_party_certification=not_certified · physical_acceptance=not_evaluated")
+        );
     }
     if !all_ok {
         process::exit(1);

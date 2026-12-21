@@ -8,6 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
+use crate::style;
 use crate::{adb, mcap, mcp, mesh_token, net, pack, pin_check, probe, pwm, rl_env, self_update, tqk, trust, twin, ui, usb, zmail};
 
 /// One public command.
@@ -147,13 +148,114 @@ pub const COMMANDS: &[Cmd] = &[
     },
 ];
 
-/// Plain-text reference for agents, generated from [`COMMANDS`] plus optional `extra` commands.
+/// Clean `uv`-style colored terminal help for humans (auto-disables ANSI on pipes / `NO_COLOR`).
+pub fn render_human_help(extra: &[Cmd]) -> String {
+    let ver = style::display_version();
+    let mut out = String::new();
+    out.push_str(&format!(
+        "{} {} {}\n\n",
+        style::bold("simbot"),
+        style::dim(ver),
+        style::dim("— Deterministic physical compiler, hardware inspector & Shan IO toolkit.")
+    ));
+    out.push_str(&format!(
+        "{} {} {}\n",
+        style::heading("Usage:"),
+        style::cmd("simbot"),
+        style::opt("[OPTIONS] <COMMAND>")
+    ));
+
+    let groups: &[(&str, &[(&str, &str)])] = &[
+        (
+            "Quick Start:",
+            &[
+                ("status", "Calm 1-screen Shan UI cockpit (hardware, ADB, Tailscale mesh, Token IO)"),
+                ("auto", "Auto-discover host OS, toolchains, USB, serial, ADB, mesh & next steps"),
+                ("ui", "Launch local offline /connect workbench & USB serial bridge"),
+                ("tqk", "Run ISO 26262-8 / DO-330 TQL-5 14-requirement self-qualification"),
+            ],
+        ),
+        (
+            "Hardware & Desk:",
+            &[
+                ("usb", "USB topology tree, lsusb, Type-C PD & cable eMarker grader"),
+                ("adb", "Pure-Rust ADB client (USB/TCP :5037 & :5555) with read-only gate"),
+                ("probe", "Debug probe scanner (ST-Link/J-Link/DAP) & STM32 TIM1 audit"),
+            ],
+        ),
+        (
+            "Physical Compiler:",
+            &[
+                ("pin-check", "Check board wiring against 16 built-in electrical safety tables"),
+                ("pwm-check", "Stream-check VCD/CSV gate-drive captures at 1 ps resolution"),
+                ("mcap-check", "Verify MCAP v0 framing, CRC-32, monotonic clock & dropouts"),
+                ("rl-env", "Deterministic RLVR physical-compiler environment (0/1 rewards)"),
+                ("twin-drift", "Compare live device observations against digital-twin bounds"),
+                ("vd-verify", "Decode and verify a 24-byte VD v1 wire frame (CRC-8)"),
+            ],
+        ),
+        (
+            "Mesh, Agent & Toolchain:",
+            &[
+                ("mesh", "Zero-trust Tailscale / VPN health audit & port-bind guard"),
+                ("token", "Token IO L4 engine discovery & signed handoff envelopes"),
+                ("zmail", "Federated Simbot-to-Simbot SHA-256 verifiable message envelopes"),
+                ("mcp", "Zero-dep MCP (2024-11-05) JSON-RPC 2.0 stdio server for AI Agents"),
+                ("pack", "Progressive lazy-loaded chip/lab asset packs (SHA-256 verified)"),
+                ("trust", "Seal, unseal & verify local envelopes and dual receipts"),
+            ],
+        ),
+        (
+            "Maintenance:",
+            &[
+                ("update", "Verify Ed25519 + SHA-256 signature and atomically update simbot"),
+                ("doctor", "Check public endpoints of a Simbot server"),
+                ("completion", "Generate shell tab-completion script (zsh, bash, fish)"),
+                ("commands", "List all commands (--json for machine-readable schema)"),
+                ("help", "Display documentation for a command"),
+            ],
+        ),
+    ];
+
+    for (title, items) in groups {
+        out.push_str(&format!("\n{}\n", style::heading(title)));
+        for (name, desc) in *items {
+            out.push_str(&format!("  {} {}\n", style::cmd_padded(name, 13), desc));
+        }
+    }
+
+    if !extra.is_empty() {
+        out.push_str(&format!("\n{}\n", style::heading("Workspace Commands:")));
+        for c in extra {
+            out.push_str(&format!("  {} {}\n", style::cmd_padded(c.name, 13), c.summary));
+        }
+    }
+
+    out.push_str(&format!("\n{}\n", style::heading("Options:")));
+    out.push_str(&format!(
+        "  {}  Print version, target & binary SHA-256\n",
+        style::opt("-v, --version")
+    ));
+    out.push_str(&format!(
+        "  {}     Print this help {}\n",
+        style::opt("-h, --help"),
+        style::dim("(use --ai-help for Markdown Agent reference)")
+    ));
+    out.push_str(&format!(
+        "\n{} Run {} for per-command options and examples.\n",
+        style::dim("Tip:"),
+        style::cmd("simbot <command> --help")
+    ));
+    out
+}
+
+/// Plain-text Markdown reference for AI Agents, generated from [`COMMANDS`] plus optional `extra` commands.
 pub fn render_ai_help(extra: &[Cmd]) -> String {
     let mut out = String::new();
     out.push_str("# simbot (Agent-Native Quick Reference)\n");
     out.push_str(&format!(
         "schema: simbot-io/1 | version: {} | license: MIT OR Apache-2.0 | unsafe: forbidden | deps: 0\n\n",
-        env!("CARGO_PKG_VERSION")
+        style::display_version()
     ));
     out.push_str("## Commands\n");
     for c in COMMANDS.iter().chain(extra.iter()) {
@@ -184,7 +286,7 @@ pub fn render_commands_json(extra: &[Cmd]) -> String {
     }
     JsonVal::Obj(vec![
         ("schema".into(), JsonVal::Str("simbot-commands/1".into())),
-        ("version".into(), JsonVal::Str(env!("CARGO_PKG_VERSION").into())),
+        ("version".into(), JsonVal::Str(style::display_version().into())),
         ("commands".into(), JsonVal::Arr(arr)),
     ])
     .to_json_string()
@@ -221,11 +323,12 @@ fn cmd_vd_verify(rest: &[String]) {
 /// Run a public command. Returns `false` when `args[1]` is not a public command, so callers can
 /// add their own commands in front of this table.
 pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
-    let sub = args.get(1).map(String::as_str).unwrap_or("--ai-help");
+    let sub = args.get(1).map(String::as_str).unwrap_or("--help");
     let rest: &[String] = if args.len() > 2 { &args[2..] } else { &[] };
     match sub {
         "--version" | "-v" | "version" => net::cmd_version(rest),
-        "--ai-help" | "ai-help" | "help" | "--help" | "-h" => match rest.first().map(String::as_str) {
+        "--ai-help" | "ai-help" => print!("{}", render_ai_help(extra)),
+        "help" | "--help" | "-h" => match rest.first().map(String::as_str) {
             Some("pwm-check") => pwm::print_pwm_help(),
             Some("pin-check") => pin_check::print_pin_help(),
             Some("mcap-check") => mcap::print_mcap_help(),
@@ -244,16 +347,16 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
             Some("status") => mesh_token::print_status_help(),
             Some("auto") => mesh_token::print_auto_help(),
             Some("completion") => print_completion_help(),
-            Some("self") => self_update::print_self_help(),
+            Some("self") | Some("update") => self_update::print_self_help(),
             Some("doctor") => net::print_doctor_help(),
-            _ => print!("{}", render_ai_help(extra)),
+            _ => print!("{}", render_human_help(extra)),
         },
         "commands" => {
             if rest.iter().any(|a| a == "--json") {
                 println!("{}", render_commands_json(extra));
             } else {
                 for c in COMMANDS.iter().chain(extra.iter()) {
-                    println!("{:<12} {}", c.name, c.summary);
+                    println!("  {} {}", style::cmd_padded(c.name, 13), c.summary);
                 }
             }
         }

@@ -25,6 +25,8 @@ pub mod self_update;
 #[doc(hidden)]
 pub mod sha256;
 #[doc(hidden)]
+pub mod style;
+#[doc(hidden)]
 pub mod trust;
 #[doc(hidden)]
 pub mod twin;

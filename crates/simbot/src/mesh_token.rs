@@ -563,43 +563,84 @@ pub fn cmd_status(args: &[String]) {
         ]);
         println!("{}", j.to_json_string());
     } else {
-        println!("simbot v{ver} · [{health}] {summary}");
+        let badge = match health {
+            "READY" => crate::style::ok("● READY"),
+            "ATTENTION" => crate::style::warn("⚠ ATTENTION"),
+            _ => crate::style::opt("○ LOCAL_ONLY"),
+        };
+        let mesh_styled = if mesh_verdict.starts_with("PASS") {
+            crate::style::ok(mesh_verdict)
+        } else {
+            crate::style::warn(mesh_verdict)
+        };
         println!(
-            "  L1 Hardware : {}",
+            "{} {}  {}  {}",
+            crate::style::bold("simbot"),
+            crate::style::dim(&format!("v{ver}")),
+            badge,
+            crate::style::dim(&format!(
+                "{} board(s) · {} ADB · {}/{} Token IO · {packs_installed} pack(s)",
+                usb_boards.len(),
+                adb_devs.len(),
+                ready_engines.len(),
+                token_engines.len()
+            ))
+        );
+        println!(
+            "  {} {}",
+            crate::style::cmd_padded("L1 Hardware", 13),
             if usb_boards.is_empty() {
-                "none detected".to_string()
+                crate::style::dim("none detected")
             } else {
-                usb_boards.join(" | ")
+                crate::style::ok(&usb_boards.join(" | "))
             }
         );
         println!(
-            "  L1 ADB      : {} online{}",
-            adb_devs.len(),
+            "  {} {}{}",
+            crate::style::cmd_padded("L1 ADB", 13),
+            if adb_devs.is_empty() {
+                crate::style::dim("0 online")
+            } else {
+                crate::style::ok(&format!("{} online", adb_devs.len()))
+            },
             if adb_devs.is_empty() {
                 String::new()
             } else {
                 format!(
-                    " ({})",
-                    adb_devs
-                        .iter()
-                        .map(|d| d.serial.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                    " {}",
+                    crate::style::dim(&format!(
+                        "({})",
+                        adb_devs
+                            .iter()
+                            .map(|d| d.serial.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ))
                 )
             }
         );
-        println!("  L1.5 Mesh   : {mesh_verdict} (peers={mesh_peers}, tunnels={})", vpn_ifaces.len());
         println!(
-            "  L4 Token IO : {}/{} ready ({})",
+            "  {} {} {}",
+            crate::style::cmd_padded("L1.5 Mesh", 13),
+            mesh_styled,
+            crate::style::dim(&format!("(peers={mesh_peers}, tunnels={})", vpn_ifaces.len()))
+        );
+        println!(
+            "  {} {}/{} ready {}",
+            crate::style::cmd_padded("L4 Token IO", 13),
             ready_engines.len(),
             token_engines.len(),
-            ready_engines.join(", ")
+            crate::style::dim(&format!("({})", ready_engines.join(", ")))
         );
-        println!("  Packs / MCP : {packs_installed} local pack(s) · run `simbot mcp` for Agent tool server");
+        println!(
+            "  {} {packs_installed} local pack(s) {}",
+            crate::style::cmd_padded("Packs / MCP", 13),
+            crate::style::dim("· run `simbot mcp` for Agent tool server")
+        );
         if !usb_warnings.is_empty() {
-            println!("  Attention   :");
+            println!("  {}", crate::style::warn("Attention:"));
             for w in &usb_warnings {
-                println!("    - {w}");
+                println!("    {} {w}", crate::style::warn("!"));
             }
         }
     }
@@ -847,34 +888,65 @@ pub fn cmd_auto(args: &[String]) {
         println!("{}", out.to_json_string());
     } else {
         println!(
-            "simbot auto (v{ver} · read-only · secrets redacted)\n  Host       : {} ({} cores, host={})",
-            kernel,
-            cpu_cores,
-            hostname
+            "{} {}  {}",
+            crate::style::bold("simbot auto"),
+            crate::style::dim(&format!("v{ver}")),
+            crate::style::ok("● read-only · secrets redacted")
         );
-        println!("  Safe Env   : {} non-secret key(s) ({})", safe_env_keys.len(), safe_env_keys.join(", "));
-        println!("  Toolchains : {}/{} ready ({})", ready_tools.len(), tool_names.len(), ready_tools.join(", "));
         println!(
-            "  Interfaces : {} USB total ({} hardware-lab), {} serial ({}), {} ADB, {} VPN/utun tunnel(s)",
+            "  {} {} {}",
+            crate::style::cmd_padded("Host", 12),
+            kernel,
+            crate::style::dim(&format!("({cpu_cores} cores, host={hostname})"))
+        );
+        println!(
+            "  {} {} non-secret key(s) {}",
+            crate::style::cmd_padded("Safe Env", 12),
+            safe_env_keys.len(),
+            crate::style::dim(&format!("({})", safe_env_keys.join(", ")))
+        );
+        println!(
+            "  {} {}/{} ready {}",
+            crate::style::cmd_padded("Toolchains", 12),
+            ready_tools.len(),
+            tool_names.len(),
+            crate::style::dim(&format!("({})", ready_tools.join(", ")))
+        );
+        println!(
+            "  {} {} USB ({} lab), {} serial ({}), {} ADB, {} VPN/utun",
+            crate::style::cmd_padded("Interfaces", 12),
             usb_total,
             usb_lab.len(),
             serial_ports.len(),
-            if serial_ports.is_empty() { "none".to_string() } else { serial_ports.join(", ") },
+            if serial_ports.is_empty() {
+                "none".to_string()
+            } else {
+                serial_ports.join(", ")
+            },
             adb_devs.len(),
             vpn_ifaces.len()
         );
         if let Some(ts) = ts_json {
+            let mv = ts.get("verdict").and_then(JsonVal::as_str).unwrap_or("unknown");
             println!(
-                "  Mesh       : {} (peers={}/{}, exit_node={})",
-                ts.get("verdict").and_then(JsonVal::as_str).unwrap_or("unknown"),
-                ts.get("peers_online").and_then(JsonVal::as_i64).unwrap_or(0),
-                ts.get("peers_total").and_then(JsonVal::as_i64).unwrap_or(0),
-                ts.get("exit_node_active").and_then(JsonVal::as_bool).unwrap_or(false)
+                "  {} {} {}",
+                crate::style::cmd_padded("Mesh", 12),
+                if mv.starts_with("PASS") {
+                    crate::style::ok(mv)
+                } else {
+                    crate::style::warn(mv)
+                },
+                crate::style::dim(&format!(
+                    "(peers={}/{}, exit_node={})",
+                    ts.get("peers_online").and_then(JsonVal::as_i64).unwrap_or(0),
+                    ts.get("peers_total").and_then(JsonVal::as_i64).unwrap_or(0),
+                    ts.get("exit_node_active").and_then(JsonVal::as_bool).unwrap_or(false)
+                ))
             );
         }
-        println!("  Next Steps :");
+        println!("  {}", crate::style::heading("Next Steps:"));
         for r in &recs {
-            println!("    - {r}");
+            println!("    {} {r}", crate::style::opt("→"));
         }
     }
 }

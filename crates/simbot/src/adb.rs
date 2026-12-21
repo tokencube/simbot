@@ -324,11 +324,10 @@ pub fn direct_tcp_shell(tcp_addr: &str, cmd: &str) -> Result<String, String> {
     loop {
         let (hdr, payload) = direct_read_packet(&mut s)?;
         match hdr.command {
-            A_OKAY => {
-                if remote_id == 0 {
-                    remote_id = hdr.arg0;
-                }
+            A_OKAY if remote_id == 0 => {
+                remote_id = hdr.arg0;
             }
+            A_OKAY => {}
             A_WRTE => {
                 if remote_id == 0 {
                     remote_id = hdr.arg0;

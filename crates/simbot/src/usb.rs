@@ -947,48 +947,52 @@ pub fn render_tree(snap: &UsbSnapshot, only_boards: bool) -> String {
     ) {
         let show = !only_boards || node.is_hardware_lab_device();
         if show {
-            let branch = if is_last { "└─ " } else { "├─ " };
+            let branch = crate::style::dim(if is_last { "└─ " } else { "├─ " });
             let fp = node.fingerprint();
             let pwr = if node.bus_power_ma > 0 {
-                let tag = match node.power_verdict() {
-                    UsbPowerVerdict::VetoOvercurrent => " [OVERCURRENT]",
-                    UsbPowerVerdict::WarnSaturated => " [SATURATED]",
-                    _ => "",
-                };
-                format!("{}/{} mA{}", node.bus_power_used_ma, node.bus_power_ma, tag)
+                let raw = format!("{}/{} mA", node.bus_power_used_ma, node.bus_power_ma);
+                match node.power_verdict() {
+                    UsbPowerVerdict::VetoOvercurrent => crate::style::err(&format!("{raw} [OVERCURRENT]")),
+                    UsbPowerVerdict::WarnSaturated => crate::style::warn(&format!("{raw} [SATURATED]")),
+                    _ => crate::style::dim(&raw),
+                }
             } else {
-                "pwr=n/a".into()
+                crate::style::dim("pwr=n/a")
             };
             let board_tag = fp
                 .and_then(|f| f.suggested_board)
-                .map(|b| format!("  board={b}"))
+                .map(|b| format!("  {}", crate::style::ok(&format!("board={b}"))))
                 .unwrap_or_default();
             let tty_tag = if node.serial_ports.is_empty() {
                 String::new()
             } else {
-                format!("  port={}", node.serial_ports.join(","))
+                format!("  {}", crate::style::opt(&format!("port={}", node.serial_ports.join(","))))
             };
             let sn_tag = if node.serial.is_empty() {
                 String::new()
             } else {
-                format!("  sn={}", node.serial)
+                format!("  {}", crate::style::dim(&format!("sn={}", node.serial)))
+            };
+            let vid_pid = crate::style::cmd(&format!("{:04x}:{:04x}", node.vid, node.pid));
+            let dev_name = if node.is_hardware_lab_device() {
+                crate::style::bold(&node.name)
+            } else {
+                node.name.clone()
             };
             out.push_str(&format!(
-                "{prefix}{branch}{:04x}:{:04x}  {}  [{}]  {}  {}{}{}{}\n",
-                node.vid,
-                node.pid,
-                node.name,
-                node.kind().as_str(),
-                node.speed,
-                pwr,
-                board_tag,
-                tty_tag,
-                sn_tag
+                "{}{branch}{vid_pid}  {dev_name}  {}  {}  {pwr}{board_tag}{tty_tag}{sn_tag}\n",
+                crate::style::dim(prefix),
+                crate::style::dim(&format!("[{}]", node.kind().as_str())),
+                crate::style::dim(&node.speed),
             ));
             if let Some(f) = fp {
                 if node.is_hardware_lab_device() {
                     let sub_p = format!("{prefix}{}", if is_last { "   " } else { "│  " });
-                    out.push_str(&format!("{sub_p}   note: {}\n", f.logic_mv_note));
+                    out.push_str(&format!(
+                        "{}   {}\n",
+                        crate::style::dim(&sub_p),
+                        crate::style::dim(&format!("note: {}", f.logic_mv_note))
+                    ));
                 }
             }
         }
@@ -1008,11 +1012,10 @@ pub fn render_tree(snap: &UsbSnapshot, only_boards: bool) -> String {
     let flat = snap.flatten_devices();
     let lab_count = flat.iter().filter(|d| d.is_hardware_lab_device()).count();
     out.push_str(&format!(
-        "simbot usb ({}, collector={}) · {} device(s), {} hardware-lab match(es)\n",
-        snap.host_os,
-        snap.collector,
-        flat.len(),
-        lab_count
+        "{} {}  {}\n",
+        crate::style::bold("simbot usb"),
+        crate::style::dim(&format!("({}, collector={})", snap.host_os, snap.collector)),
+        crate::style::ok(&format!("{} device(s), {} hardware-lab match(es)", flat.len(), lab_count))
     ));
     for bus in &snap.buses {
         let matching: Vec<&UsbDeviceNode> = bus
@@ -1024,17 +1027,18 @@ pub fn render_tree(snap: &UsbSnapshot, only_boards: bool) -> String {
             continue;
         }
         out.push_str(&format!(
-            "Bus {:03} · {} ({})\n",
-            bus.bus_number, bus.name, bus.controller
+            "{} {}\n",
+            crate::style::heading(&format!("Bus {:03}", bus.bus_number)),
+            crate::style::dim(&format!("· {} ({})", bus.name, bus.controller))
         ));
         for (i, dev) in bus.devices.iter().enumerate() {
             render_node(dev, "", i + 1 == bus.devices.len(), only_boards, &mut out);
         }
     }
     if !snap.warnings.is_empty() {
-        out.push_str("\nPower & Safety Warnings:\n");
+        out.push_str(&format!("\n{}\n", crate::style::warn("Power & Safety Warnings:")));
         for w in &snap.warnings {
-            out.push_str(&format!("  - {w}\n"));
+            out.push_str(&format!("  {} {w}\n", crate::style::warn("!")));
         }
     }
     out

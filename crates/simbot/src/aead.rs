@@ -87,8 +87,8 @@ impl Aes256 {
 
     fn encrypt_block(&self, input: &[u8; 16]) -> [u8; 16] {
         let mut s = *input;
-        for i in 0..16 {
-            s[i] ^= self.rk[0][i];
+        for (dst, &k) in s.iter_mut().zip(self.rk[0].iter()) {
+            *dst ^= k;
         }
         for rk_round in &self.rk[1..14] {
             // SubBytes
@@ -120,8 +120,8 @@ impl Aes256 {
                 s[i + 3] ^= x ^ xtime(a3 ^ a0);
             }
             // AddRoundKey
-            for i in 0..16 {
-                s[i] ^= rk_round[i];
+            for (dst, &k) in s.iter_mut().zip(rk_round.iter()) {
+                *dst ^= k;
             }
         }
         // Final round (no MixColumns)
@@ -141,8 +141,8 @@ impl Aes256 {
         s[7] = t[3];
         s[11] = t[7];
         s[15] = t[11];
-        for i in 0..16 {
-            s[i] ^= self.rk[14][i];
+        for (dst, &k) in s.iter_mut().zip(self.rk[14].iter()) {
+            *dst ^= k;
         }
         s
     }
