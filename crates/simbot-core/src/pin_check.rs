@@ -72,96 +72,64 @@ impl BoardProfile {
     }
 
     pub fn parse(name: &str) -> Option<Self> {
-        if name.eq_ignore_ascii_case("xiao-esp32c5")
-            || name.eq_ignore_ascii_case("xiao_esp32c5")
-            || name.eq_ignore_ascii_case("xiao-esp32-c5")
-            || name.eq_ignore_ascii_case("xiao_esp32_c5")
-        {
-            Some(Self::XiaoEsp32C5)
-        } else if name.eq_ignore_ascii_case("xiao-esp32s3")
-            || name.eq_ignore_ascii_case("xiao_esp32s3")
-            || name.eq_ignore_ascii_case("xiao-esp32-s3")
-            || name.eq_ignore_ascii_case("xiao_esp32_s3")
-        {
-            Some(Self::XiaoEsp32S3)
-        } else if name.eq_ignore_ascii_case("esp32-s3-devkitc")
-            || name.eq_ignore_ascii_case("esp32-s3-devkitc-1")
-            || name.eq_ignore_ascii_case("esp32s3")
-        {
-            Some(Self::Esp32S3DevkitC)
-        } else if name.eq_ignore_ascii_case("esp32-devkit-v1")
-            || name.eq_ignore_ascii_case("esp32-wroom-32")
-            || name.eq_ignore_ascii_case("esp32")
-        {
-            Some(Self::Esp32DevkitV1)
-        } else if name.eq_ignore_ascii_case("stm32f103c8")
-            || name.eq_ignore_ascii_case("stm32f103")
-            || name.eq_ignore_ascii_case("bluepill")
-            || name.eq_ignore_ascii_case("hoverboard-stm32f103")
-        {
-            Some(Self::Stm32F103C8)
-        } else if name.eq_ignore_ascii_case("stm32f405")
-            || name.eq_ignore_ascii_case("stm32f405rg")
-            || name.eq_ignore_ascii_case("vesc-stm32f405")
-            || name.eq_ignore_ascii_case("odrive-stm32f405")
-        {
-            Some(Self::Stm32F405)
-        } else if name.eq_ignore_ascii_case("stm32g431cb")
-            || name.eq_ignore_ascii_case("stm32g431")
-            || name.eq_ignore_ascii_case("b-g431b-esc1")
-        {
-            Some(Self::Stm32G431Cb)
-        } else if name.eq_ignore_ascii_case("nucleo-f446re")
-            || name.eq_ignore_ascii_case("stm32f446re")
-            || name.eq_ignore_ascii_case("nucleo-64")
-        {
-            Some(Self::NucleoF446Re)
-        } else if name.eq_ignore_ascii_case("rp2040-pico")
-            || name.eq_ignore_ascii_case("pico")
-            || name.eq_ignore_ascii_case("rp2040")
-        {
-            Some(Self::Rp2040Pico)
-        } else if name.eq_ignore_ascii_case("rp2350-pico2")
-            || name.eq_ignore_ascii_case("pico2")
-            || name.eq_ignore_ascii_case("pico-2")
-            || name.eq_ignore_ascii_case("rp2350")
-        {
-            Some(Self::Rp2350Pico2)
-        } else if name.eq_ignore_ascii_case("arduino-uno-r3")
-            || name.eq_ignore_ascii_case("uno-r3")
-            || name.eq_ignore_ascii_case("arduino-uno")
-        {
-            Some(Self::ArduinoUnoR3)
-        } else if name.eq_ignore_ascii_case("teensy-4.1")
-            || name.eq_ignore_ascii_case("teensy41")
-            || name.eq_ignore_ascii_case("teensy-4.0")
-        {
-            Some(Self::Teensy41)
-        } else if name.eq_ignore_ascii_case("rpi-4b")
-            || name.eq_ignore_ascii_case("pi-4b")
-            || name.eq_ignore_ascii_case("raspberry-pi-4b")
-            || name.eq_ignore_ascii_case("rpi-5")
-        {
-            Some(Self::Rpi4B)
-        } else if name.eq_ignore_ascii_case("jetson-orin-nano")
-            || name.eq_ignore_ascii_case("orin-nano")
-        {
-            Some(Self::JetsonOrinNano)
-        } else if name.eq_ignore_ascii_case("hd-rk3506-evb")
-            || name.eq_ignore_ascii_case("hd-rk3506-evb-v1")
-            || name.eq_ignore_ascii_case("hd-rk3506-evb-v1.1")
-            || name.eq_ignore_ascii_case("rk3506-evb")
-            || name.eq_ignore_ascii_case("hd-rk3506")
-        {
-            Some(Self::HdRk3506Evb)
-        } else if name.eq_ignore_ascii_case("nrf54l15-dk")
-            || name.eq_ignore_ascii_case("nrf54l15")
-            || name.eq_ignore_ascii_case("nrf54l15_dk")
-            || name.eq_ignore_ascii_case("nordic-nrf54l15-dk")
-        {
-            Some(Self::Nrf54L15Dk)
-        } else {
-            None
+        let mut buf = [0u8; 64];
+        let mut len = 0usize;
+        let mut prev_dash = false;
+        for b in name.trim().bytes() {
+            let c = if b == b' ' || b == b'_' || b == b'-' {
+                if prev_dash || len == 0 {
+                    continue;
+                }
+                prev_dash = true;
+                b'-'
+            } else {
+                prev_dash = false;
+                b.to_ascii_lowercase()
+            };
+            if len >= buf.len() {
+                return None;
+            }
+            buf[len] = c;
+            len += 1;
+        }
+        while len > 0 && buf[len - 1] == b'-' {
+            len -= 1;
+        }
+        let norm = core::str::from_utf8(&buf[..len]).ok()?;
+        match norm {
+            "xiao-esp32c5" | "xiao-esp32-c5" | "seeed-xiao-esp32c5" | "seeed-xiao-esp32-c5" => {
+                Some(Self::XiaoEsp32C5)
+            }
+            "xiao-esp32s3" | "xiao-esp32-s3" | "seeed-xiao-esp32s3" | "seeed-xiao-esp32-s3" => {
+                Some(Self::XiaoEsp32S3)
+            }
+            "esp32-s3-devkitc" | "esp32-s3-devkitc-1" | "esp32s3" => Some(Self::Esp32S3DevkitC),
+            "esp32-devkit-v1" | "esp32-wroom-32" | "esp32" => Some(Self::Esp32DevkitV1),
+            "stm32f103c8" | "stm32f103c8t6" | "stm32f103" | "bluepill" | "hoverboard-stm32f103" => {
+                Some(Self::Stm32F103C8)
+            }
+            "stm32f405" | "stm32f405rg" | "stm32f405rgt6" | "vesc-stm32f405"
+            | "odrive-stm32f405" => Some(Self::Stm32F405),
+            "stm32g431cb" | "stm32g431" | "b-g431b-esc1" => Some(Self::Stm32G431Cb),
+            "nucleo-f446re" | "stm32f446re" | "nucleo-64" | "st-nucleo-f446re" => {
+                Some(Self::NucleoF446Re)
+            }
+            "rp2040-pico" | "pico" | "rp2040" | "raspberry-pi-pico" => Some(Self::Rp2040Pico),
+            "rp2350-pico2" | "pico2" | "pico-2" | "rp2350" | "raspberry-pi-pico-2" => {
+                Some(Self::Rp2350Pico2)
+            }
+            "arduino-uno-r3" | "uno-r3" | "arduino-uno" => Some(Self::ArduinoUnoR3),
+            "teensy-4.1" | "teensy41" | "teensy-4.0" | "pjrc-teensy-4.1" => Some(Self::Teensy41),
+            "rpi-4b" | "pi-4b" | "raspberry-pi-4b" | "rpi-5" | "raspberry-pi-5" => {
+                Some(Self::Rpi4B)
+            }
+            "jetson-orin-nano" | "orin-nano" | "nvidia-jetson-orin-nano" => {
+                Some(Self::JetsonOrinNano)
+            }
+            "hd-rk3506-evb" | "hd-rk3506-evb-v1" | "hd-rk3506-evb-v1.1" | "rk3506-evb"
+            | "hd-rk3506" | "vanxoak-hd-rk3506-evb-v1-board" => Some(Self::HdRk3506Evb),
+            "nrf54l15-dk" | "nrf54l15" | "nordic-nrf54l15-dk" => Some(Self::Nrf54L15Dk),
+            _ => None,
         }
     }
 
@@ -1033,9 +1001,11 @@ mod tests {
     #[test]
     fn board_profile_parse_accepts_manifest_aliases() {
         assert_eq!(BoardProfile::parse("xiao-esp32-c5"), Some(BoardProfile::XiaoEsp32C5));
+        assert_eq!(BoardProfile::parse("Seeed XIAO ESP32-C5"), Some(BoardProfile::XiaoEsp32C5));
         assert_eq!(BoardProfile::parse("xiao-esp32c5"), Some(BoardProfile::XiaoEsp32C5));
         assert_eq!(BoardProfile::parse("xiao-esp32-s3"), Some(BoardProfile::XiaoEsp32S3));
-        assert_eq!(BoardProfile::parse("nordic-nrf54l15-dk"), Some(BoardProfile::Nrf54L15Dk));
+        assert_eq!(BoardProfile::parse("Nordic nRF54L15-DK"), Some(BoardProfile::Nrf54L15Dk));
+        assert_eq!(BoardProfile::parse("HD-RK3506-EVB v1.1"), Some(BoardProfile::HdRk3506Evb));
         assert_eq!(BoardProfile::parse("hd-rk3506"), Some(BoardProfile::HdRk3506Evb));
         assert_eq!(BoardProfile::parse("nonexistent-board-42"), None);
     }

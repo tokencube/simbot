@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::process::{self, Command};
+use std::thread;
+use std::time::Duration;
 
 use simbot_core::{
     TypecCableTier, TypecPdContract, UsbDeviceKind, UsbHardwareFingerprint, UsbPowerVerdict,
@@ -1150,7 +1152,7 @@ fn extract_snapshot_device_keys(json: &JsonVal) -> BTreeMap<String, String> {
 pub fn print_usb_help() {
     println!(
         "Usage:\n\
-         \x20 simbot usb [--tree] [--lsusb] [--typec] [--json] [--only-boards]\n\
+         \x20 simbot usb [--tree] [--lsusb] [--typec] [--json] [--only-boards] [--watch [SEC]]\n\
          \x20 simbot usb --save <before.json> | --diff <before.json>\n\
          \x20 simbot usb cable [--vdo <id_header_hex>:<cable_vdo1_hex>] [--json]\n\
          \x20 simbot usb typec-check --mv <mV> --ma <mA> [--cable-mv <mV>] [--cable-ma <mA>] [--emarker] [--target-max-mv <mV>]\n\
@@ -1455,6 +1457,7 @@ pub fn cmd_usb(args: &[String]) {
     let mut only_boards = false;
     let mut save_path: Option<&str> = None;
     let mut diff_path: Option<&str> = None;
+    let mut watch_secs: Option<u64> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -1464,6 +1467,16 @@ pub fn cmd_usb(args: &[String]) {
             "--typec" => mode_typec = true,
             "--tree" => {}
             "--only-boards" => only_boards = true,
+            "--watch" => {
+                if let Some(next) = args.get(i + 1) {
+                    if let Ok(sec) = next.parse::<u64>() {
+                        watch_secs = Some(sec.clamp(1, 300));
+                        i += 2;
+                        continue;
+                    }
+                }
+                watch_secs = Some(30);
+            }
             "--save" => {
                 save_path = args.get(i + 1).map(String::as_str);
                 if save_path.is_none() {
@@ -1551,7 +1564,29 @@ pub fn cmd_usb(args: &[String]) {
                 JsonVal::Arr(removed.iter().map(|s| JsonVal::Str(s.clone())).collect()),
             ),
         ]);
-        if mode_json {
+        if let Some(secs) = watch_secs {
+        let mut prev = extract_snapshot_device_keys(&snap_json);
+        println!("simbot usb --watch ({secs}s, {} initial device(s)) · plug/unplug hardware to see deltas", prev.len());
+        for tick in 1..=secs {
+            thread::sleep(Duration::from_secs(1));
+            let Ok(cur_snap) = collect_host_usb_snapshot() else { continue };
+            let cur = extract_snapshot_device_keys(&cur_snap.to_json());
+            for (k, label) in &cur {
+                if !prev.contains_key(k) {
+                    println!("  [+{tick}s] PLUGGED   {label}");
+                }
+            }
+            for (k, label) in &prev {
+                if !cur.contains_key(k) {
+                    println!("  [+{tick}s] UNPLUGGED {label}");
+                }
+            }
+            prev = cur;
+        }
+        return;
+    }
+
+    if mode_json {
             println!("{}", diff_out.to_json_string());
         } else {
             println!("simbot usb --diff (+{} / -{})", added.len(), removed.len());
@@ -1561,6 +1596,28 @@ pub fn cmd_usb(args: &[String]) {
             for r in &removed {
                 println!("  - {r}");
             }
+        }
+        return;
+    }
+
+    if let Some(secs) = watch_secs {
+        let mut prev = extract_snapshot_device_keys(&snap_json);
+        println!("simbot usb --watch ({secs}s, {} initial device(s)) · plug/unplug hardware to see deltas", prev.len());
+        for tick in 1..=secs {
+            thread::sleep(Duration::from_secs(1));
+            let Ok(cur_snap) = collect_host_usb_snapshot() else { continue };
+            let cur = extract_snapshot_device_keys(&cur_snap.to_json());
+            for (k, label) in &cur {
+                if !prev.contains_key(k) {
+                    println!("  [+{tick}s] PLUGGED   {label}");
+                }
+            }
+            for (k, label) in &prev {
+                if !cur.contains_key(k) {
+                    println!("  [+{tick}s] UNPLUGGED {label}");
+                }
+            }
+            prev = cur;
         }
         return;
     }

@@ -11,7 +11,10 @@ fn bin() -> &'static str {
 
 #[test]
 fn all_subcommands_support_help_with_exit_zero() {
-    for sub in ["pwm-check", "pin-check", "mcap-check", "twin-drift", "ui", "self", "doctor"] {
+    for sub in [
+        "auto", "status", "pwm-check", "pin-check", "mcap-check", "rl-env", "usb", "adb", "probe",
+        "mesh", "token", "zmail", "mcp", "pack", "completion", "twin-drift", "ui", "self", "doctor",
+    ] {
         let out = Command::new(bin()).args([sub, "--help"]).output().expect("exec");
         assert!(out.status.success(), "{sub} --help failed: {:?}", out.status);
         let text = String::from_utf8_lossy(&out.stdout);

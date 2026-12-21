@@ -1034,23 +1034,60 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     el.textContent = msg;
   }
 
-  // Canonical board alias map so agent manifests (e.g. xiao-esp32-c5) resolve identically to CLI
+  // Canonical board alias map mirrored 1:1 with Rust simbot-core::pin_check::BoardProfile::parse
   const BOARD_ALIASES = {
     'xiao-esp32-c5': 'xiao-esp32c5',
-    'xiao_esp32c5': 'xiao-esp32c5',
+    'seeed-xiao-esp32c5': 'xiao-esp32c5',
+    'seeed-xiao-esp32-c5': 'xiao-esp32c5',
     'xiao-esp32-s3': 'xiao-esp32s3',
-    'xiao_esp32s3': 'xiao-esp32s3',
-    'uno-r3': 'arduino-uno-r3',
+    'seeed-xiao-esp32s3': 'xiao-esp32s3',
+    'seeed-xiao-esp32-s3': 'xiao-esp32s3',
+    'esp32-s3-devkitc-1': 'esp32-s3-devkitc',
+    'esp32s3': 'esp32-s3-devkitc',
+    'esp32-wroom-32': 'esp32-devkit-v1',
+    'esp32': 'esp32-devkit-v1',
+    'stm32f103c8t6': 'stm32f103c8',
+    'stm32f103': 'stm32f103c8',
+    'bluepill': 'stm32f103c8',
+    'hoverboard-stm32f103': 'stm32f103c8',
+    'stm32f405rg': 'stm32f405',
+    'stm32f405rgt6': 'stm32f405',
+    'vesc-stm32f405': 'stm32f405',
+    'odrive-stm32f405': 'stm32f405',
+    'stm32g431': 'stm32g431cb',
+    'b-g431b-esc1': 'stm32g431cb',
+    'stm32f446re': 'nucleo-f446re',
+    'nucleo-64': 'nucleo-f446re',
+    'st-nucleo-f446re': 'nucleo-f446re',
     'pico': 'rp2040-pico',
+    'rp2040': 'rp2040-pico',
+    'raspberry-pi-pico': 'rp2040-pico',
+    'pico2': 'rp2350-pico2',
     'pico-2': 'rp2350-pico2',
+    'rp2350': 'rp2350-pico2',
+    'raspberry-pi-pico-2': 'rp2350-pico2',
+    'uno-r3': 'arduino-uno-r3',
+    'arduino-uno': 'arduino-uno-r3',
+    'teensy41': 'teensy-4.1',
+    'teensy-4.0': 'teensy-4.1',
+    'pjrc-teensy-4.1': 'teensy-4.1',
     'pi-4b': 'rpi-4b',
+    'raspberry-pi-4b': 'rpi-4b',
+    'rpi-5': 'rpi-4b',
+    'raspberry-pi-5': 'rpi-4b',
+    'orin-nano': 'jetson-orin-nano',
+    'nvidia-jetson-orin-nano': 'jetson-orin-nano',
+    'hd-rk3506-evb-v1': 'hd-rk3506-evb',
     'hd-rk3506-evb-v1.1': 'hd-rk3506-evb',
     'rk3506-evb': 'hd-rk3506-evb',
-    'nrf54l15': 'nrf54l15-dk'
+    'hd-rk3506': 'hd-rk3506-evb',
+    'vanxoak-hd-rk3506-evb-v1-board': 'hd-rk3506-evb',
+    'nrf54l15': 'nrf54l15-dk',
+    'nordic-nrf54l15-dk': 'nrf54l15-dk'
   };
   function resolveBoardSlug(raw) {
     if (!raw) return null;
-    const key = String(raw).trim().toLowerCase();
+    const key = String(raw).trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
     if (BOARDS[key]) return key;
     const mapped = BOARD_ALIASES[key];
     return (mapped && BOARDS[mapped]) ? mapped : null;

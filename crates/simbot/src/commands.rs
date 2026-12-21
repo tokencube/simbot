@@ -8,7 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
-use crate::{adb, mcap, mesh_token, net, pin_check, probe, pwm, rl_env, self_update, trust, twin, ui, usb};
+use crate::{adb, mcap, mcp, mesh_token, net, pack, pin_check, probe, pwm, rl_env, self_update, trust, twin, ui, usb, zmail};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -20,6 +20,16 @@ pub struct Cmd {
 
 /// Commands handled by [`dispatch`], in display order.
 pub const COMMANDS: &[Cmd] = &[
+    Cmd {
+        name: "auto",
+        usage: "simbot auto [--json]",
+        summary: "Permission-respecting full host auto-discovery (OS, safe-env, toolchains, USB/serial/ADB/mesh/Token IO)",
+    },
+    Cmd {
+        name: "status",
+        usage: "simbot status [--json]",
+        summary: "Calm 1-screen Shan UI cockpit: L1 USB/ADB/Probes + L1.5 Tailscale Mesh + L4 Token IO + Packs",
+    },
     Cmd {
         name: "pwm-check",
         usage: "simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml>",
@@ -74,6 +84,26 @@ pub const COMMANDS: &[Cmd] = &[
         name: "token",
         usage: "simbot token status [--json] | envelope --from A --to B --mode readonly|worktree --task TEXT",
         summary: "Token IO L4 orchestrator for codex/agy/claude/dsh/lean engines and signed handoff envelopes",
+    },
+    Cmd {
+        name: "zmail",
+        usage: "simbot zmail compose|verify|inbox [--json]",
+        summary: "Federated Simbot-to-Simbot asynchronous SHA-256 verifiable message envelopes (simbot-zmail/1)",
+    },
+    Cmd {
+        name: "mcp",
+        usage: "simbot mcp [--list-tools]",
+        summary: "Zero-dep Model Context Protocol (MCP 2024-11-05) JSON-RPC 2.0 stdio server for AI Agents",
+    },
+    Cmd {
+        name: "pack",
+        usage: "simbot pack list|install-local|verify|remove [--json]",
+        summary: "Progressive lazy-loaded chip/lab/viz pack manager with SHA-256 tamper verification",
+    },
+    Cmd {
+        name: "completion",
+        usage: "simbot completion <zsh|bash|fish>",
+        summary: "Generate shell tab-completion script from this single command table",
     },
     Cmd {
         name: "ui",
@@ -202,6 +232,12 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
             Some("probe") => probe::print_probe_help(),
             Some("mesh") => mesh_token::print_mesh_help(),
             Some("token") => mesh_token::print_token_help(),
+            Some("zmail") => zmail::print_zmail_help(),
+            Some("mcp") => mcp::print_mcp_help(),
+            Some("pack") => pack::print_pack_help(),
+            Some("status") => mesh_token::print_status_help(),
+            Some("auto") => mesh_token::print_auto_help(),
+            Some("completion") => print_completion_help(),
             Some("self") => self_update::print_self_help(),
             Some("doctor") => net::print_doctor_help(),
             _ => print!("{}", render_ai_help(extra)),
@@ -215,6 +251,8 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
                 }
             }
         }
+        "auto" => mesh_token::cmd_auto(rest),
+        "status" => mesh_token::cmd_status(rest),
         "pwm-check" => pwm::cmd_pwm_check(rest),
         "pin-check" => pin_check::cmd_pin_check(rest),
         "mcap-check" => mcap::cmd_mcap_check(rest),
@@ -227,12 +265,74 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
         "probe" => probe::cmd_probe(rest),
         "mesh" => mesh_token::cmd_mesh(rest),
         "token" => mesh_token::cmd_token(rest),
+        "zmail" => zmail::cmd_zmail(rest),
+        "mcp" => mcp::cmd_mcp(rest),
+        "pack" => pack::cmd_pack(rest),
+        "completion" => cmd_completion(rest),
         "self" => self_update::cmd_self(rest),
+        "update" => {
+            let mut forwarded = vec!["update".to_string()];
+            forwarded.extend_from_slice(rest);
+            self_update::cmd_self(&forwarded);
+        }
         "trust" => trust::cmd_trust(rest),
         "doctor" => net::cmd_doctor(rest),
         _ => return false,
     }
     true
+}
+
+pub fn print_completion_help() {
+    println!(
+        "Usage: simbot completion <zsh|bash|fish>\n\
+         Generates shell tab-completion scripts from Simbot's single command table."
+    );
+}
+
+fn cmd_completion(rest: &[String]) {
+    if rest.iter().any(|a| a == "--help" || a == "-h") || rest.is_empty() {
+        print_completion_help();
+        return;
+    }
+    let names: Vec<&str> = COMMANDS.iter().map(|c| c.name).collect();
+    match rest[0].as_str() {
+        "zsh" => {
+            println!("#compdef simbot");
+            println!("_simbot() {{");
+            println!("  local -a commands");
+            println!("  commands=(");
+            for c in COMMANDS {
+                println!("    '{}:{}'", c.name, c.summary.replace('\'', ""));
+            }
+            println!("  )");
+            println!("  _describe 'command' commands");
+            println!("}}");
+            println!("compdef _simbot simbot");
+        }
+        "bash" => {
+            println!("_simbot_complete() {{");
+            println!("  local cur=\"${{COMP_WORDS[COMP_CWORD]}}\"");
+            println!("  COMPREPLY=( $(compgen -W \"{}\" -- \"$cur\") )", names.join(" "));
+            println!("}}");
+            println!("complete -F _simbot_complete simbot");
+        }
+        "fish" => {
+            for c in COMMANDS {
+                println!(
+                    "complete -c simbot -f -n '__fish_use_subcommand' -a '{}' -d '{}'",
+                    c.name,
+                    c.summary.replace('\'', "")
+                );
+            }
+        }
+        other => {
+            eprintln!(
+                "{{\"ok\":false,\"error\":\"unsupported_shell:{}\",\"supported\":[\"zsh\",\"bash\",\"fish\"]}}",
+                other.replace(['"', '\\'], "")
+            );
+            process::exit(2);
+        }
+    }
 }
 
 #[cfg(test)]

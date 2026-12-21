@@ -10,9 +10,11 @@ pub mod commands;
 #[doc(hidden)]
 pub mod json_mini;
 pub mod mcap;
+pub mod mcp;
 pub mod mesh_token;
 #[doc(hidden)]
 pub mod net;
+pub mod pack;
 pub mod pin_check;
 pub mod probe;
 pub mod pwm;
@@ -28,5 +30,6 @@ pub mod twin;
 #[doc(hidden)]
 pub mod ui;
 pub mod usb;
+pub mod zmail;
 
 pub use commands::{COMMANDS, Cmd, dispatch, render_ai_help, render_commands_json};
