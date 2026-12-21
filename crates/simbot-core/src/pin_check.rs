@@ -156,9 +156,18 @@ pub enum WireRole {
 
 impl WireRole {
     pub fn parse(s: &str) -> Option<Self> {
-        if s.eq_ignore_ascii_case("digital_in") || s.eq_ignore_ascii_case("in") || s.eq_ignore_ascii_case("probe_in") {
+        if s.eq_ignore_ascii_case("digital_in")
+            || s.eq_ignore_ascii_case("in")
+            || s.eq_ignore_ascii_case("input")
+            || s.eq_ignore_ascii_case("gpio_in")
+            || s.eq_ignore_ascii_case("probe_in")
+        {
             Some(Self::DigitalIn)
-        } else if s.eq_ignore_ascii_case("digital_out") || s.eq_ignore_ascii_case("out") {
+        } else if s.eq_ignore_ascii_case("digital_out")
+            || s.eq_ignore_ascii_case("out")
+            || s.eq_ignore_ascii_case("output")
+            || s.eq_ignore_ascii_case("gpio_out")
+        {
             Some(Self::DigitalOut)
         } else if s.eq_ignore_ascii_case("adc") || s.eq_ignore_ascii_case("adc_in") {
             Some(Self::AdcIn)

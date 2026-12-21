@@ -140,7 +140,10 @@ pub fn parse_bridge_spec(text: &str) -> Result<BridgeSpec, String> {
         }
     }
     if phases == 0 {
-        return Err("spec_needs_at_least_one_phase".into());
+        return Err(
+            "spec_needs_at_least_one_phase (expected [pins] with uh/ul, vh/vl, or wh/wl; run `simbot pwm-check --help`)"
+                .into(),
+        );
     }
     Ok(BridgeSpec {
         low_side,
@@ -901,6 +904,9 @@ pub fn stream_report_json(outcome: &StreamOutcome, spec: &BridgeSpec, spec_sha25
             .map(|(_, _, n)| vec![JsonVal::Str((*n).into())])
             .unwrap_or_default(),
         PioProbeVerdict::VetoIdleNotSafe { pin_mask } => phases_in_mask(pin_mask),
+        PioProbeVerdict::VetoDeadbandTooShort { .. } => {
+            phases_in_mask(report.short_deadband_phase_mask)
+        }
         _ => Vec::new(),
     };
     JsonVal::Obj(vec![
@@ -999,9 +1005,30 @@ fn detect_is_csv(path: &str) -> Result<bool, String> {
     Ok(false)
 }
 
+pub fn print_pwm_help() {
+    println!(
+        "Usage: simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml>\n\
+         \n\
+         Exit codes: 0 = PASS_SAFE_DEADBAND, 1 = VETO or HOLD, 2 = invalid CLI/spec/capture input.\n\
+         \n\
+         Minimal bridge.toml example:\n\
+           low_side_polarity = \"active_high\"   # or \"active_low\"\n\
+           min_deadband_ns = 300\n\
+         \n\
+           [pins]\n\
+           uh = \"UH\"\n\
+           ul = \"UL\"\n\
+           # Optional phases & interlocks: vh, vl, wh, wl, bkin_ok, moe_en"
+    );
+}
+
 /// `simbot pwm-check <capture.vcd|capture.csv> --spec <bridge.toml>`. Exit 0 = pass, 1 = veto or hold,
 /// 2 = input error.
 pub fn cmd_pwm_check(args: &[String]) {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_pwm_help();
+        return;
+    }
     let mut capture_path: Option<&str> = None;
     let mut spec_path: Option<&str> = None;
     let mut i = 0;

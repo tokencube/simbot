@@ -71,6 +71,7 @@ fn parse_observed(v: Option<&JsonVal>) -> Result<Option<Observation>, &'static s
                 .ok_or("observed_value_not_integer")?;
             let observed_ms = o
                 .get("observed_ms")
+                .or_else(|| o.get("observed_utc_ms"))
                 .and_then(as_u64)
                 .ok_or("observed_ms_not_integer")?;
             Ok(Some(Observation { value, observed_ms }))
@@ -158,9 +159,27 @@ pub fn evaluate(src: &str) -> Result<(String, bool), &'static str> {
     Ok((out.to_json_string(), failed))
 }
 
+pub fn print_twin_help() {
+    println!(
+        "Usage: simbot twin-drift <rows.json|->\n\
+         \n\
+         Exit codes: 0 = no drift/stale rows (unknown never fails), 1 = drift or stale detected, 2 = bad input.\n\
+         \n\
+         Minimal input JSON example (accepts observed.observed_ms or observed.observed_utc_ms):\n\
+           {{\"schema\":\"simbot-twin-drift-input/1\",\"now_ms\":100000,\"rows\":[\n\
+             {{\"key\":\"vbat_mv\",\"unit\":\"mV\",\"source\":\"vd_v1\",\"band\":[3500,4250],\n\
+               \"observed\":{{\"value\":4100,\"observed_ms\":99000}},\"fresh_ms\":30000}}\n\
+           ]}}"
+    );
+}
+
 pub fn cmd_twin_drift(rest: &[String]) {
+    if rest.iter().any(|a| a == "--help" || a == "-h") {
+        print_twin_help();
+        return;
+    }
     let Some(path) = rest.first() else {
-        fail("missing_input_path")
+        fail("missing_input_path: pass <rows.json|-> or run `simbot twin-drift --help`")
     };
     let src = read_input(path);
     match evaluate(&src) {
@@ -188,6 +207,10 @@ mod tests {
         assert!(out.contains("\"matched\"") && out.contains("\"unknown\""));
         let drift = src.replace("4100", "3400");
         assert!(evaluate(&drift).unwrap().1);
+        // Output-shaped field alias `observed_utc_ms` roundtrips cleanly without silent `unknown`.
+        let alias = src.replace("\"observed_ms\"", "\"observed_utc_ms\"");
+        let (alias_out, alias_failed) = evaluate(&alias).unwrap();
+        assert!(!alias_failed && alias_out.contains("\"matched\""));
     }
 
     #[test]

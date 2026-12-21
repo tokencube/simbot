@@ -151,6 +151,8 @@ pub struct PioProbeReport {
     pub est_switching_hz: u32,
     /// 首个违规边沿的采样 tick（通过或无边沿时为 `None`）。
     pub first_violation_tick: Option<u32>,
+    /// 死区不足违规涉及的相位位掩码（bit0=U, bit1=V, bit2=W）。
+    pub short_deadband_phase_mask: u8,
     pub verdict: PioProbeVerdict,
 }
 
@@ -200,6 +202,7 @@ pub struct PioProbeStream {
     idle_unsafe_mask: u8,
     first_idle_tick: Option<u64>,
     first_short_db_tick: Option<u64>,
+    short_db_phase_mask: u8,
     u_hs_edges: u32,
     first_u_rise_tick: Option<u64>,
     last_u_rise_tick: u64,
@@ -228,6 +231,7 @@ impl PioProbeStream {
             idle_unsafe_mask: 0,
             first_idle_tick: None,
             first_short_db_tick: None,
+            short_db_phase_mask: 0,
             u_hs_edges: 0,
             first_u_rise_tick: None,
             last_u_rise_tick: 0,
@@ -314,11 +318,13 @@ impl PioProbeStream {
             } else if !both_off && !ph && !pl {
                 if let Some(off_t) = self.last_both_off_tick[p] {
                     let db_ticks = tick.saturating_sub(off_t);
-                    if self.first_short_db_tick.is_none()
-                        && ticks_to_ns_u64(db_ticks, self.sample_rate_mhz)
-                            < self.min_required_deadband_ns
+                    if ticks_to_ns_u64(db_ticks, self.sample_rate_mhz)
+                        < self.min_required_deadband_ns
                     {
-                        self.first_short_db_tick = Some(tick);
+                        self.short_db_phase_mask |= 1 << p;
+                        if self.first_short_db_tick.is_none() {
+                            self.first_short_db_tick = Some(tick);
+                        }
                     }
                     if db_ticks < self.min_db_ticks {
                         self.min_db_ticks = db_ticks;
@@ -351,6 +357,7 @@ impl PioProbeStream {
                 u_hs_edges: 0,
                 est_switching_hz: 0,
                 first_violation_tick: None,
+                short_deadband_phase_mask: 0,
                 verdict: PioProbeVerdict::HoldNoEdges,
             };
         }
@@ -420,6 +427,7 @@ impl PioProbeStream {
             u_hs_edges: self.u_hs_edges,
             est_switching_hz,
             first_violation_tick,
+            short_deadband_phase_mask: self.short_db_phase_mask,
             verdict,
         }
     }

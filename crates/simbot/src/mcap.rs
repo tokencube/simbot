@@ -343,8 +343,20 @@ fn fail_input(err: &str) -> ! {
     process::exit(2);
 }
 
+pub fn print_mcap_help() {
+    println!(
+        "Usage: simbot mcap-check <recording.mcap> [--max-gap-ms MS]\n\
+         \n\
+         Exit codes: 0 = PASS, 1 = VETO or HOLD (bad CRC, timestamp rollback, gap), 2 = bad input."
+    );
+}
+
 /// `simbot mcap-check <file.mcap> [--max-gap-ms 50]`. Exit 0 = pass, 1 = veto/hold, 2 = bad input.
 pub fn cmd_mcap_check(args: &[String]) {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_mcap_help();
+        return;
+    }
     let mut path: Option<&str> = None;
     let mut max_gap_ms: u64 = 0;
     let mut i = 0;

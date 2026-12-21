@@ -271,17 +271,51 @@ fn print_boards() {
             ])
         })
         .collect();
+    let roles = [
+        "digital_in", "digital_out", "adc", "pwm", "bridge_high", "bridge_low", "bkin", "i2c", "uart", "spi",
+    ]
+    .iter()
+    .map(|r| JsonVal::Str((*r).into()))
+    .collect();
+    let example = "board = \"xiao-esp32c5\"\npower_stage = false\n\n[[wire]]\nsignal = \"PWM_UH\"\npin = \"D0\"\nrole = \"digital_in\"\nvoltage_mv = 3300\n";
     let j = JsonVal::Obj(vec![
         ("ok".into(), JsonVal::Bool(true)),
         ("schema".into(), JsonVal::Str("simbot-pin-boards/1".into())),
+        ("accepted_roles".into(), JsonVal::Arr(roles)),
+        ("example_toml".into(), JsonVal::Str(example.into())),
         ("boards".into(), JsonVal::Arr(arr)),
     ]);
     println!("{}", j.to_json_string());
 }
 
+pub fn print_pin_help() {
+    println!(
+        "Usage: simbot pin-check <wiring.toml> | simbot pin-check --list-boards\n\
+         \n\
+         Exit codes: 0 = PASS, 1 = VETO or HOLD, 2 = invalid CLI/wiring input.\n\
+         Accepted roles: digital_in (in/input/gpio_in/probe_in), digital_out (out/output/gpio_out),\n\
+                         adc (adc_in), pwm (pwm_out), bridge_high, bridge_low, bkin, i2c, uart, spi.\n\
+         \n\
+         Minimal wiring.toml example:\n\
+           board = \"xiao-esp32c5\"\n\
+           power_stage = false\n\
+         \n\
+           [[wire]]\n\
+           signal = \"PWM_UH\"\n\
+           pin = \"D0\"\n\
+           role = \"digital_in\"\n\
+           voltage_mv = 3300\n\
+           pulls_at_boot = false"
+    );
+}
+
 /// `simbot pin-check <wiring.toml>` or `simbot pin-check --list-boards`.
 /// Exit 0 = pass, 1 = veto or hold, 2 = input error.
 pub fn cmd_pin_check(args: &[String]) {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_pin_help();
+        return;
+    }
     let mut path: Option<&str> = None;
     for a in args {
         match a.as_str() {

@@ -95,7 +95,9 @@ pub fn render_ai_help(extra: &[Cmd]) -> String {
         out.push_str(&format!("- `{}`  {}\n", c.usage, c.summary));
     }
     out.push_str(
-        "\nRules: missing data stays `unknown`; software checks never replace bench measurement \
+        "\nExit codes: 0 = pass/ok, 1 = veto/drift/runtime failure, 2 = malformed CLI/spec input.\n\
+         Per-command schema & examples: `simbot <command> --help` (or `simbot help <command>`).\n\
+         Rules: missing data stays `unknown`; software checks never replace bench measurement \
          (`physical_acceptance: not_evaluated`); never flash, actuate or publish without human confirmation.\n\
          Machine-readable list: `simbot commands --json`.\n",
     );
@@ -158,7 +160,16 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
     let rest: &[String] = if args.len() > 2 { &args[2..] } else { &[] };
     match sub {
         "--version" | "-v" | "version" => net::cmd_version(rest),
-        "--ai-help" | "ai-help" | "help" | "--help" | "-h" => print!("{}", render_ai_help(extra)),
+        "--ai-help" | "ai-help" | "help" | "--help" | "-h" => match rest.first().map(String::as_str) {
+            Some("pwm-check") => pwm::print_pwm_help(),
+            Some("pin-check") => pin_check::print_pin_help(),
+            Some("mcap-check") => mcap::print_mcap_help(),
+            Some("twin-drift") => twin::print_twin_help(),
+            Some("ui") => ui::print_ui_help(),
+            Some("self") => self_update::print_self_help(),
+            Some("doctor") => net::print_doctor_help(),
+            _ => print!("{}", render_ai_help(extra)),
+        },
         "commands" => {
             if rest.iter().any(|a| a == "--json") {
                 println!("{}", render_commands_json(extra));

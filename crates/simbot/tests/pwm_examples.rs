@@ -2,7 +2,10 @@
 
 use simbot_cli::mcap::stream_check_mcap;
 use simbot_cli::pin_check::{check_wiring, parse_wiring_spec};
-use simbot_cli::pwm::{check_capture, parse_bridge_spec, parse_vcd, stream_check_csv, stream_check_vcd};
+use simbot_cli::pwm::{
+    check_capture, parse_bridge_spec, parse_vcd, stream_check_csv, stream_check_vcd,
+    stream_report_json,
+};
 
 const SPEC: &str = include_str!("../../../examples/pwm/bridge.toml");
 
@@ -26,6 +29,11 @@ fn short_deadband_is_vetoed_at_first_short_edge() {
     let (v, first) = run(include_str!("../../../examples/pwm/short_deadband_200ns.vcd"));
     assert_eq!(v, "VETO_DEADBAND_TOO_SHORT");
     assert_eq!(first, Some(1200));
+    let spec = parse_bridge_spec(SPEC).unwrap();
+    let outcome = stream_check_vcd(include_bytes!("../../../examples/pwm/short_deadband_200ns.vcd").as_slice(), &spec).unwrap();
+    let j = stream_report_json(&outcome, &spec, "0".repeat(64).as_str());
+    let s = j.to_json_string();
+    assert!(s.contains("\"violating_phases\":[\"U\"]"), "expected U in violating_phases: {s}");
 }
 
 #[test]

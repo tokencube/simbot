@@ -187,7 +187,11 @@ fn parse_https_host_port(origin: &str) -> Result<(String, u16), String> {
         .trim()
         .strip_prefix("https://")
         .ok_or_else(|| "https_origin_required".to_string())?;
-    let host_port = stripped.split('/').next().unwrap_or("");
+    let trimmed = stripped.trim_end_matches('/');
+    if trimmed.contains('/') {
+        return Err("origin_must_not_contain_path".into());
+    }
+    let host_port = trimmed;
     if host_port.is_empty() {
         return Err("empty_origin_host".into());
     }
@@ -327,7 +331,20 @@ pub fn cmd_version(args: &[String]) {
     }
 }
 
+pub fn print_doctor_help() {
+    println!(
+        "Usage: simbot doctor [--origin https://HOST] [--json]\n\
+         \n\
+         Checks public endpoints (/api/v3/time/ntp-sync, /llms.txt, /skills/index.md, /download/manifest.json, /skills/catalog.json).\n\
+         Exit codes: 0 = all checks passed, 1 = one or more checks failed, 2 = invalid origin."
+    );
+}
+
 pub fn cmd_doctor(args: &[String]) {
+    if has_flag(args, "--help") || has_flag(args, "-h") {
+        print_doctor_help();
+        return;
+    }
     let origin = resolve_origin(args);
     let json_mode = has_flag(args, "--json");
     let cred_override = flag_opt(args, &["--credentials"]);

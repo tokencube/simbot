@@ -43,7 +43,7 @@ struct UiConfig {
     rpc_verb: Option<String>,
     serial_port: Option<String>,
     session_token: String,
-    latest_version_hint: Option<String>,
+    latest_version_hint: Option<(String, bool)>,
 }
 
 fn generate_session_token() -> String {
@@ -343,14 +343,14 @@ fn build_capabilities_json(cfg: &UiConfig, include_session_token: bool) -> Strin
         .unwrap_or_else(|| "null".to_string());
     let latest_ver_json = cfg
         .latest_version_hint
-        .as_deref()
-        .map(|v| format!("\"{}\"", esc_json(v)))
+        .as_ref()
+        .map(|(v, _)| format!("\"{}\"", esc_json(v)))
         .unwrap_or_else(|| "null".to_string());
     let current_ver = env!("CARGO_PKG_VERSION");
     let update_available = cfg
         .latest_version_hint
-        .as_deref()
-        .is_some_and(|v| v != current_ver);
+        .as_ref()
+        .is_some_and(|(_, avail)| *avail);
     let token_field = if include_session_token {
         format!(",\"session_token\":\"{}\"", esc_json(&cfg.session_token))
     } else {
@@ -724,7 +724,20 @@ fn handle_client(mut stream: TcpStream, cfg: &UiConfig) {
     }
 }
 
+pub fn print_ui_help() {
+    println!(
+        "Usage: simbot ui [--port 18420] [--offline] [--once-json] [--rpc VERB] [--serial DEV]\n\
+         \n\
+         Serves the offline embedded /connect workbench + token-protected 127.0.0.1 USB serial proxy.\n\
+         Use `--rpc <verb>` for one-shot headless hardware RPC (e.g. `simbot ui --rpc board.inspect`)."
+    );
+}
+
 pub fn cmd_ui(args: &[String]) {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_ui_help();
+        return;
+    }
     let cfg = parse_config(args);
     if let Some(verb) = cfg.rpc_verb.as_deref() {
         if !is_safe_rpc_verb(verb) {
