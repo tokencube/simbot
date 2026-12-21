@@ -16,7 +16,8 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::json_mini::parse_json;
@@ -547,7 +548,21 @@ fn is_allowed_loopback_origin(origin: Option<&str>, port: u16) -> bool {
     orig == format!("http://127.0.0.1:{port}") || orig == format!("http://localhost:{port}")
 }
 
+fn is_allowed_loopback_host(host: Option<&str>, port: u16) -> bool {
+    let Some(h) = host else {
+        return true;
+    };
+    let h_lc = h.trim().to_ascii_lowercase();
+    h_lc == format!("127.0.0.1:{port}")
+        || h_lc == format!("localhost:{port}")
+        || h_lc == "127.0.0.1"
+        || h_lc == "localhost"
+}
+
 fn is_authorized_local_api(req: &ParsedHttp<'_>, cfg: &UiConfig) -> bool {
+    if !is_allowed_loopback_host(header_value(req.headers, "Host"), cfg.port) {
+        return false;
+    }
     if !is_allowed_loopback_origin(header_value(req.headers, "Origin"), cfg.port) {
         return false;
     }
@@ -605,6 +620,15 @@ fn handle_client(mut stream: TcpStream, cfg: &UiConfig) {
     }
     let raw = String::from_utf8_lossy(&raw_bytes);
     let req = parse_http_request(&raw);
+    if !is_allowed_loopback_host(header_value(req.headers, "Host"), cfg.port) {
+        write_http(
+            &mut stream,
+            "403 Forbidden",
+            "application/json; charset=utf-8",
+            b"{\"ok\":false,\"error\":\"forbidden_non_loopback_host_header\"}",
+        );
+        return;
+    }
     let wants_md = header_value(req.headers, "Accept")
         .is_some_and(|a| a.contains("text/markdown"));
 
@@ -788,8 +812,12 @@ pub fn cmd_ui(args: &[String]) {
         "{{\"ok\":true,\"schema\":\"simbot-io/1\",\"connect_schema\":\"simbot-connect/1\",\"url\":\"http://{addr}/\",\"llms_txt\":\"http://{addr}/connect/llms.txt\",\"capabilities\":\"http://{addr}/api/capabilities\",\"offline\":{},\"bind\":\"127.0.0.1\"}}",
         cfg.offline
     );
+    let shared_cfg = Arc::new(cfg);
     for stream in listener.incoming().flatten() {
-        handle_client(stream, &cfg);
+        let cfg_ref = Arc::clone(&shared_cfg);
+        thread::spawn(move || {
+            handle_client(stream, &cfg_ref);
+        });
     }
 }
 
@@ -806,6 +834,9 @@ mod tests {
         assert!(!is_allowed_loopback_origin(header_value(req.headers, "Origin"), 18420));
         assert!(is_allowed_loopback_origin(Some("http://127.0.0.1:18420"), 18420));
         assert!(is_allowed_loopback_origin(Some("http://localhost:18420"), 18420));
+        assert!(is_allowed_loopback_host(Some("127.0.0.1:18420"), 18420));
+        assert!(is_allowed_loopback_host(Some("localhost:18420"), 18420));
+        assert!(!is_allowed_loopback_host(Some("attacker.example:18420"), 18420));
 
         assert!(is_safe_rpc_verb("board.inspect"));
         assert!(is_safe_rpc_verb("probe.vcd"));

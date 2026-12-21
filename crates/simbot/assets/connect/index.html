@@ -229,7 +229,10 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         <div id="pinCardSafety" style="font-size:.78rem">Guardrail: 3.3V logic only; never connect 5V directly.</div>
         <div style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
           <code id="pinCliHint">simbot pin-check --list-boards</code>
-          <button type="button" class="btn sm" id="copyPinCliBtn">Copy CLI</button>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button type="button" class="btn sm" id="sim5vVetoBtn" data-i18n="sim5vVeto">5V Veto Demo</button>
+            <button type="button" class="btn sm" id="copyPinCliBtn">Copy CLI</button>
+          </div>
         </div>
       </div>
 
@@ -309,8 +312,17 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
           </div>
         </div>
         <div class="scope-box">
-          <svg class="scope-svg" id="scopeSvg" viewBox="0 0 640 148" role="img" aria-label="4-channel PWM logic waveform">
-            <text x="16" y="78" fill="#82a596" font-size="12" font-family="monospace">Run "Capture &amp; Plot" to fetch UH / UL / VH / VL waveform from XIAO-C5</text>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-size:.74rem;font-family:var(--mono);color:#98c4b0">
+            <span id="scopeWindowLbl">window: 0.0 – 0.0 µs · zoom 1×</span>
+            <div style="display:flex;align-items:center;gap:5px">
+              <button type="button" class="btn sm" data-scope-zoom="1">1×</button>
+              <button type="button" class="btn sm" data-scope-zoom="2">2×</button>
+              <button type="button" class="btn sm" data-scope-zoom="4">4×</button>
+              <input id="scopePan" type="range" min="0" max="100" value="0" aria-label="Scope pan" style="width:88px;accent-color:#4ade80">
+            </div>
+          </div>
+          <svg class="scope-svg" id="scopeSvg" viewBox="0 0 640 168" role="img" aria-label="4-channel PWM logic waveform" style="height:168px">
+            <text x="16" y="88" fill="#82a596" font-size="12" font-family="monospace">Run "Capture &amp; Plot" to fetch UH / UL / VH / VL waveform from XIAO-C5</text>
           </svg>
         </div>
         <div style="margin-top:8px;font-size:.78rem;color:var(--muted)">
@@ -387,8 +399,8 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     { name: 'GND', side: 'right', idx: 1, gpio: null, role: 'ground',     maxV: 0.0, note: 'Common ground reference' },
     { name: '3V3', side: 'right', idx: 2, gpio: null, role: 'power_3v3',  maxV: 3.3, note: 'Regulated 3.3V output' },
     { name: 'D10', side: 'right', idx: 3, gpio: 10, role: 'buzzer_pwm',   maxV: 3.3, note: 'SPI MOSI · Buzzer LEDC PWM (idle LOW 0 mA)' },
-    { name: 'D9',  side: 'right', idx: 4, gpio: 9,  role: 'spi_miso',     maxV: 3.3, note: 'SPI MISO · 3.3V max' },
-    { name: 'D8',  side: 'right', idx: 5, gpio: 8,  role: 'spi_sck',      maxV: 3.3, note: 'SPI SCK · 3.3V max' },
+    { name: 'D9',  side: 'right', idx: 4, gpio: 9,  role: 'spi_miso',     maxV: 3.3, strapping: true, note: 'SPI MISO · ESP32-C5 boot strapping pin · 3.3V max' },
+    { name: 'D8',  side: 'right', idx: 5, gpio: 8,  role: 'spi_sck',      maxV: 3.3, strapping: true, note: 'SPI SCK · ESP32-C5 strapping pin · 3.3V max' },
     { name: 'D7',  side: 'right', idx: 6, gpio: 12, role: 'uart_rx',      maxV: 3.3, note: 'UART RX · 3.3V max' }
   ];
 
@@ -407,6 +419,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       connect: 'Connect',
       disconnect: 'Disconnect',
       inspect: 'Inspect',
+      sim5vVeto: '5V Veto Demo',
       notConnected: 'Not connected · select Local CLI or USB Serial to inspect your XIAO-C5'
     },
     zh: {
@@ -423,6 +436,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       connect: '连接设备',
       disconnect: '断开连接',
       inspect: '体检',
+      sim5vVeto: '5V 防呆演练',
       notConnected: '未连接实板 · 请选本机 CLI 代理或 USB 串口开始只读体检'
     }
   };
@@ -460,7 +474,11 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     inspectData: null,
     pinLevels: {},
     lastVcd: '',
-    cloudExpectedFirmware: null,
+    lastVcdMeta: { verdict: 'UNKNOWN', edges: 0, minDbNs: 0 },
+    scopeZoom: 1,
+    scopePanPct: 0,
+    manifestHashes: {},
+    cloudExpectedFirmware: params.get('expect_fw') || null,
     wasmExports: null
   };
 
@@ -490,6 +508,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     $('connectBtn').textContent = state.connected ? dict.disconnect : dict.connect;
     $('inspectBtn').textContent = dict.inspect;
     if (!state.connected) $('statusSentence').textContent = dict.notConnected;
+    else renderLiveState();
     renderTransportBar();
     renderPinCard();
   }
@@ -528,10 +547,23 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     $('pinCardRole').textContent = `${p.role} · ${p.note}`;
     $('pinCardSafety').textContent = p.name === '5V'
       ? (state.lang === 'zh' ? '防呆告警：5V 电源轨严禁直连 D0–D10（3.3V IO 上限）' : 'Guardrail: 5V VBUS rail — never wire directly to D0-D10 (3.3V max).')
-      : (state.lang === 'zh' ? `电气护栏：上限 ${p.maxV}V，与 simbot-core::pin_check 同源` : `Guardrail: ${p.maxV}V max · synchronized with simbot-core::pin_check`);
+      : p.strapping
+        ? (state.lang === 'zh' ? `电气与启动护栏：上限 ${p.maxV}V；上电采样脚，禁止外部强拉改变启动模式` : `Guardrail: ${p.maxV}V max · ESP32-C5 strapping pin — avoid external pulls during reset`)
+        : (state.lang === 'zh' ? `电气护栏：上限 ${p.maxV}V，与 simbot-core::pin_check 同源` : `Guardrail: ${p.maxV}V max · synchronized with simbot-core::pin_check`);
     $('pinCliHint').textContent = p.role.startsWith('pwm_probe')
       ? 'simbot pwm-check capture.vcd --spec bridge.toml'
       : 'simbot pin-check --list-boards';
+  }
+
+  function simulateOvervoltageCheck(pinName) {
+    const targetName = pinName && pinName !== '5V' && pinName !== 'GND' && pinName !== '3V3' ? pinName : (state.selectedPin && state.selectedPin.startsWith('D') ? state.selectedPin : 'D0');
+    const p = PINS.find((x) => x.name === targetName) || PINS[0];
+    const msg = state.lang === 'zh'
+      ? `防呆否决 [VETO_OVER_VOLTAGE]：5.0V 严禁直连 ${p.name} (GPIO${p.gpio})，该脚上限 ${p.maxV}V；离线复核：simbot pin-check examples/pins/xiao_c5_5v_veto.toml`
+      : `VETO_OVER_VOLTAGE: 5.0V exceeds ${p.maxV}V max on ${p.name} (GPIO${p.gpio}). Offline check: simbot pin-check examples/pins/xiao_c5_5v_veto.toml`;
+    showAlert(msg, true);
+    log(`pin_guardrail_demo(${p.name} @ 5.0V) -> VETO_OVER_VOLTAGE`);
+    return { ok: false, verdict: 'VETO_OVER_VOLTAGE', pin: p.name, gpio: p.gpio, applied_v: 5.0, max_v: p.maxV };
   }
 
   function renderGpioTable() {
@@ -576,9 +608,15 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         dp.className = 'pill ok';
         dp.textContent = state.lang === 'zh' ? '板云一致' : 'Board = Cloud';
       } else {
-        dp.className = 'pill warn';
-        dp.textContent = state.lang === 'zh' ? `板云漂移 (${state.cloudExpectedFirmware})` : `Drift vs cloud (${state.cloudExpectedFirmware})`;
+        dp.className = 'pill err';
+        dp.textContent = state.lang === 'zh' ? `板云漂移 (期望 ${state.cloudExpectedFirmware})` : `Drift vs cloud (expect ${state.cloudExpectedFirmware})`;
       }
+    } else if (state.cloudExpectedFirmware) {
+      dp.style.display = 'inline-flex';
+      dp.className = 'pill';
+      dp.textContent = state.lang === 'zh' ? `云端期望: ${state.cloudExpectedFirmware}` : `Cloud expects: ${state.cloudExpectedFirmware}`;
+    } else {
+      dp.style.display = 'none';
     }
   }
 
@@ -610,8 +648,9 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     }
     if (data.verb === 'probe.vcd' && typeof data.vcd === 'string') {
       state.lastVcd = data.vcd;
+      state.lastVcdMeta = { verdict: data.verdict || l.last_probe_verdict || 'UNKNOWN', edges: data.edges ?? 0, minDbNs: data.min_deadband_ns ?? 0 };
       $('btnDownloadVcd').disabled = !state.lastVcd;
-      renderVcdWaveform(state.lastVcd, data.verdict || l.last_probe_verdict || 'UNKNOWN', data.edges ?? 0, data.min_deadband_ns ?? 0);
+      renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
     }
     renderLiveState();
     if (window.parent && window.parent !== window) {
@@ -654,10 +693,16 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     const series = { UH: [], UL: [], VH: [], VL: [] };
     let t = 0;
     let maxT = 1;
+    let timescaleNs = 1;
     vcdText.split(/\r?\n/).forEach((raw) => {
       const line = raw.trim();
       if (!line) return;
-      if (line.startsWith('$var')) {
+      if (line.startsWith('$timescale')) {
+        if (line.includes('1us')) timescaleNs = 1000;
+        else if (line.includes('10ns')) timescaleNs = 10;
+        else if (line.includes('100ns')) timescaleNs = 100;
+        else timescaleNs = 1;
+      } else if (line.startsWith('$var')) {
         const m = line.match(/\$var\s+\w+\s+\d+\s+(\S+)\s+(\S+)/);
         if (m) names[m[1]] = m[2].toUpperCase();
       } else if (line.startsWith('#')) {
@@ -669,12 +714,51 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
         if (sig && series[sig]) series[sig].push([t, line[0] === '1' ? 1 : 0]);
       }
     });
+    const zoom = Math.max(1, state.scopeZoom || 1);
+    const spanT = maxT / zoom;
+    const winStart = Math.max(0, Math.min(maxT - spanT, (state.scopePanPct / 100) * Math.max(0, maxT - spanT)));
+    const winEnd = winStart + spanT;
+    const toUs = (ticks) => ((ticks * timescaleNs) / 1000).toFixed(2);
+    $('scopeWindowLbl').textContent = `window: ${toUs(winStart)} – ${toUs(winEnd)} µs · zoom ${zoom}× · db_min ${minDbNs} ns`;
+
     const order = ['UH', 'UL', 'VH', 'VL'];
     const colors = { UH: '#4ade80', UL: '#38bdf8', VH: '#fbbf24', VL: '#f472b6' };
     const x0 = 56, w = 568;
+    const mapX = (ts) => x0 + Math.max(0, Math.min(w, ((ts - winStart) / Math.max(1e-6, spanT)) * w));
+
     let svg = '';
+    // Time-axis ruler grid (0%, 25%, 50%, 75%, 100%)
+    for (let k = 0; k <= 4; k++) {
+      const gx = x0 + (w * k) / 4;
+      const gt = winStart + (spanT * k) / 4;
+      svg += `<line x1="${gx.toFixed(1)}" y1="16" x2="${gx.toFixed(1)}" y2="146" stroke="#18242e" stroke-width="1" stroke-dasharray="2 3"/>`;
+      svg += `<text x="${gx.toFixed(1)}" y="160" text-anchor="${k === 0 ? 'start' : (k === 4 ? 'end' : 'middle')}" fill="#82a596" font-size="9" font-family="monospace">${toUs(gt)} µs</text>`;
+    }
+
+    // Highlight U-phase safe-off / deadband blanking intervals where both UH=0 and UL=0
+    if (series.UH.length && series.UL.length) {
+      const evMap = new Map();
+      series.UH.forEach(([ts, v]) => { const e = evMap.get(ts) || {}; e.uh = v; evMap.set(ts, e); });
+      series.UL.forEach(([ts, v]) => { const e = evMap.get(ts) || {}; e.ul = v; evMap.set(ts, e); });
+      const times = Array.from(evMap.keys()).sort((a, b) => a - b);
+      let uh = series.UH[0][1], ul = series.UL[0][1];
+      for (let idx = 0; idx < times.length; idx++) {
+        const ts = times[idx];
+        const e = evMap.get(ts);
+        if (e.uh !== undefined) uh = e.uh;
+        if (e.ul !== undefined) ul = e.ul;
+        const nextTs = idx + 1 < times.length ? times[idx + 1] : maxT;
+        if (uh === 0 && ul === 0 && nextTs > ts && nextTs >= winStart && ts <= winEnd) {
+          const rx1 = mapX(Math.max(ts, winStart));
+          const rx2 = mapX(Math.min(nextTs, winEnd));
+          const rw = Math.max(2.5, rx2 - rx1);
+          svg += `<rect x="${rx1.toFixed(1)}" y="18" width="${rw.toFixed(1)}" height="58" fill="rgba(74,222,128,0.16)" stroke="rgba(74,222,128,0.45)" stroke-width="0.8"/>`;
+        }
+      }
+    }
+
     order.forEach((sig, i) => {
-      const baseY = 26 + i * 32;
+      const baseY = 40 + i * 32;
       const hiY = baseY - 14;
       svg += `<text x="10" y="${baseY - 2}" fill="${colors[sig]}" font-size="11" font-family="monospace" font-weight="700">${sig}</text>`;
       svg += `<line x1="${x0}" y1="${baseY + 4}" x2="${x0 + w}" y2="${baseY + 4}" stroke="#1f2d38" stroke-width="1"/>`;
@@ -682,15 +766,17 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       if (!pts.length) {
         svg += `<line x1="${x0}" y1="${baseY}" x2="${x0 + w}" y2="${baseY}" stroke="${colors[sig]}" stroke-width="1.5" stroke-dasharray="4 4"/>`;
       } else {
-        let d = '';
         let prevV = pts[0][1];
-        let prevX = x0;
-        d += `M ${prevX} ${prevV ? hiY : baseY}`;
+        for (const [ts, val] of pts) {
+          if (ts <= winStart) prevV = val;
+          else break;
+        }
+        let d = `M ${x0} ${prevV ? hiY : baseY}`;
         pts.forEach(([ts, val]) => {
-          const x = x0 + Math.round((ts / maxT) * w);
-          d += ` L ${x} ${prevV ? hiY : baseY} L ${x} ${val ? hiY : baseY}`;
+          if (ts <= winStart || ts > winEnd) return;
+          const x = mapX(ts);
+          d += ` L ${x.toFixed(1)} ${prevV ? hiY : baseY} L ${x.toFixed(1)} ${val ? hiY : baseY}`;
           prevV = val;
-          prevX = x;
         });
         d += ` L ${x0 + w} ${prevV ? hiY : baseY}`;
         svg += `<path d="${d}" fill="none" stroke="${colors[sig]}" stroke-width="2"/>`;
@@ -904,16 +990,35 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     showAlert('', false);
     if (state.transport === 'local_cli') {
       const port = $('portSelect').value || state.selectedPort;
-      const r = await fetch('/api/local/serial/rpc', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Simbot-Token': state.sessionToken },
-        body: JSON.stringify({ port, verb: clean })
-      });
-      const data = await r.json();
-      log(`cli_proxy(${clean}) -> ${JSON.stringify(data).slice(0, 180)}`);
-      if (data && data.response) { applyRpcPayload(data.response); return data.response; }
-      if (data && data.ok === false) showAlert(data.error || 'Local CLI RPC failed', true);
-      return data;
+      try {
+        const r = await fetch('/api/local/serial/rpc', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Simbot-Token': state.sessionToken },
+          body: JSON.stringify({ port, verb: clean })
+        });
+        const data = await r.json();
+        log(`cli_proxy(${clean}) -> ${JSON.stringify(data).slice(0, 180)}`);
+        if (data && data.response) { applyRpcPayload(data.response); return data.response; }
+        if (!r.ok || (data && data.ok === false)) {
+          const errMsg = (data && data.error) || `HTTP ${r.status}`;
+          if (errMsg.includes('port_not_in_detected') || errMsg.includes('serial') || r.status === 502) {
+            state.connected = false;
+            $('inspectBtn').disabled = true;
+            $('healthDot').className = 'dot warn';
+            applyLang();
+            refreshLocalPorts();
+          }
+          showAlert(`USB serial disconnected or busy (${errMsg}). Click Rescan and Connect to recover.`, true);
+        }
+        return data;
+      } catch (e) {
+        state.connected = false;
+        $('inspectBtn').disabled = true;
+        $('healthDot').className = 'dot err';
+        applyLang();
+        showAlert(`Local CLI proxy unreachable (${e}). Restart \`simbot ui\` and click Connect.`, true);
+        return { ok: false, error: String(e) };
+      }
     }
     if (state.transport === 'web_serial') {
       const p = new Promise((resolve) => {
@@ -946,6 +1051,11 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   }
 
   async function initWasmParity() {
+    if (state.localProxyAvailable) {
+      $('wasmPill').className = 'pill ok';
+      $('wasmPill').textContent = 'core: native-cli';
+      return;
+    }
     const urls = ['/connect/simcore_sim_wasm.wasm', '/admin/wasm/simcore_sim_wasm.wasm'];
     for (const url of urls) {
       try {
@@ -972,9 +1082,11 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     const buf = await file.arrayBuffer();
     const digest = await crypto.subtle.digest('SHA-256', buf);
     const hex = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
-    $('binHashOut').textContent = `${file.name} (${file.size.toLocaleString()} B) · SHA-256: ${hex} · status: unverified_local`;
+    const matched = Object.entries(state.manifestHashes || {}).find(([, h]) => h === hex);
+    const statusTxt = matched ? `VERIFIED_MANIFEST_MATCH (${matched[0]})` : 'unverified_local (no matching signed manifest entry loaded)';
+    $('binHashOut').textContent = `${file.name} (${file.size.toLocaleString()} B) · SHA-256: ${hex} · ${statusTxt}`;
     $('flashCmdPre').textContent = `esptool --chip esp32c5 --port ${state.selectedPort || '/dev/cu.usbmodem14401'} --baud 460800 --no-stub write-flash -z 0x10000 "${file.name}"`;
-    log(`local bin hashed: ${file.name} sha256=${hex.slice(0, 16)}...`);
+    log(`local bin hashed: ${file.name} sha256=${hex.slice(0, 16)}... (${statusTxt})`);
   }
 
   // --- Wire UI Events ---
@@ -1011,6 +1123,25 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     navigator.clipboard?.writeText($('pinCliHint').textContent);
     log('copied pin CLI');
   });
+  $('sim5vVetoBtn').addEventListener('click', () => simulateOvervoltageCheck(state.selectedPin));
+  document.querySelectorAll('[data-scope-zoom]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.scopeZoom = Number(b.getAttribute('data-scope-zoom')) || 1;
+      if (state.lastVcd) renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
+    });
+  });
+  $('scopePan').addEventListener('input', (ev) => {
+    state.scopePanPct = Number(ev.target.value) || 0;
+    if (state.lastVcd) renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
+  });
+  if ('serial' in navigator && typeof navigator.serial.addEventListener === 'function') {
+    navigator.serial.addEventListener('disconnect', () => {
+      if (state.transport === 'web_serial' && state.connected) {
+        disconnectAll();
+        showAlert(state.lang === 'zh' ? '检测到 USB 串口热拔出，已安全断开；重新插入后点击「连接设备」。' : 'USB serial device unplugged. Reconnect your board and click Connect.', true);
+      }
+    });
+  }
   $('copyUpdateBtn').addEventListener('click', () => {
     navigator.clipboard?.writeText('simbot self update');
     log('copied: simbot self update');
@@ -1044,10 +1175,18 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       const r = await fetch('/download/manifest.json', { cache: 'no-store' });
       const d = await r.json();
       const ver = d.latest_version || d.version || 'unknown';
-      $('manifestSummary').innerHTML = `Signed CLI release: <strong>${ver}</strong> · pubkey <code>SHA256:VvMjuLrkYvDSy+IZ700ZPFm0md9kBwqg4IdR07Es7aM</code>`;
-      log(`manifest verified: version=${ver}`);
+      const hashes = {};
+      if (d.artifacts && typeof d.artifacts === 'object') {
+        Object.entries(d.artifacts).forEach(([k, v]) => {
+          if (v && typeof v.sha256 === 'string') hashes[k] = v.sha256;
+        });
+      }
+      state.manifestHashes = hashes;
+      const count = Object.keys(hashes).length;
+      $('manifestSummary').innerHTML = `Signed release: <strong>${ver}</strong> (${count} artifact SHA-256 entries loaded) · pubkey <code>SHA256:VvMjuLrkYvDSy+IZ700ZPFm0md9kBwqg4IdR07Es7aM</code>`;
+      log(`manifest verified: version=${ver} artifacts=${count}`);
     } catch (e) {
-      $('manifestSummary').textContent = 'Manifest unreachable offline (normal when disconnected from internet).';
+      $('manifestSummary').textContent = 'Manifest unreachable offline (expected when running `simbot ui --offline`).';
     }
   });
   $('pickBinBtn').addEventListener('click', () => $('binFileInput').click());
@@ -1073,11 +1212,36 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       connected: state.connected,
       transport: state.transport,
       localProxyAvailable: state.localProxyAvailable,
+      selectedPort: state.selectedPort,
+      cloudExpectedFirmware: state.cloudExpectedFirmware,
       live: { ...state.live },
       pinLevels: { ...state.pinLevels },
       hasVcd: Boolean(state.lastVcd),
+      scopeZoom: state.scopeZoom,
       wasmReady: Boolean(state.wasmExports)
     }),
+    connect: () => connectActiveTransport(),
+    disconnect: () => disconnectAll(),
+    selectPin: (name) => {
+      if (PINS.some((x) => x.name === name)) {
+        state.selectedPin = name;
+        renderPinsSvg();
+        renderPinCard();
+      }
+      return PINS.find((x) => x.name === state.selectedPin) || null;
+    },
+    simulateOvervoltage: (name) => simulateOvervoltageCheck(name),
+    setScopeZoom: (zoom, panPct = 0) => {
+      state.scopeZoom = Math.max(1, Math.min(8, Number(zoom) || 1));
+      state.scopePanPct = Math.max(0, Math.min(100, Number(panPct) || 0));
+      if (state.lastVcd) renderVcdWaveform(state.lastVcd, state.lastVcdMeta.verdict, state.lastVcdMeta.edges, state.lastVcdMeta.minDbNs);
+      return { scopeZoom: state.scopeZoom, scopePanPct: state.scopePanPct };
+    },
+    setCloudExpectation: (fw) => {
+      state.cloudExpectedFirmware = fw ? String(fw) : null;
+      renderLiveState();
+      return { cloudExpectedFirmware: state.cloudExpectedFirmware, liveFirmware: state.live.firmware };
+    },
     listPins: () => PINS.map((p) => ({ ...p, liveLevel: state.pinLevels[p.name] ?? null })),
     inspect: () => sendRpc('board.inspect'),
     sendRpc: (verb) => sendRpc(verb),
@@ -1091,8 +1255,8 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   renderPinsSvg();
   renderGpioTable();
   applyLang();
-  initWasmParity();
-  detectLocalCliProxy();
+  renderLiveState();
+  detectLocalCliProxy().then(() => initWasmParity());
 })();
 </script>
 </body>
