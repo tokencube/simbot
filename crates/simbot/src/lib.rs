@@ -13,6 +13,7 @@ pub mod mcap;
 pub mod net;
 pub mod pin_check;
 pub mod pwm;
+pub mod rl_env;
 #[doc(hidden)]
 pub mod self_update;
 #[doc(hidden)]

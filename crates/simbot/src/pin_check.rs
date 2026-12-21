@@ -260,6 +260,7 @@ fn print_boards() {
                         ("max_mv".into(), JsonVal::Num(f64::from(p.max_mv))),
                         ("strapping".into(), JsonVal::Bool(p.is_strapping())),
                         ("reserved_bus".into(), JsonVal::Bool(p.is_reserved_bus())),
+                        ("input_only".into(), JsonVal::Bool(p.is_input_only())),
                     ])
                 })
                 .collect();

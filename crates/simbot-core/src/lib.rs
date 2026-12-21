@@ -17,6 +17,7 @@ mod mcap_check;
 mod ota_gate;
 mod pin_check;
 mod pio_probe;
+mod rl_env;
 mod trust_vault;
 mod twin;
 mod vd_v1;
@@ -49,15 +50,18 @@ pub use ota_gate::{
     decode_manifest_v1, encode_manifest_v1, evaluate_ota_pre_flash_gate, evaluate_trial_boot,
 };
 pub use pin_check::{
-    BoardProfile, CAP_ADC, CAP_BKIN, CAP_BRIDGE_H, CAP_BRIDGE_L, CAP_GPIO, CAP_I2C, CAP_LP_IO,
-    CAP_PWM, CAP_RESERVED_BUS, CAP_SPI, CAP_STRAPPING, CAP_UART, PinCheckReport, PinCheckVerdict,
-    PinSpec, STM32F103C8_PINS, WireDecl, WireRole, XIAO_ESP32_C5_PINS, decide_pin_facts,
-    evaluate_board_wiring,
+    BoardProfile, CAP_ADC, CAP_BKIN, CAP_BRIDGE_H, CAP_BRIDGE_L, CAP_GPIO, CAP_I2C, CAP_INPUT_ONLY,
+    CAP_LP_IO, CAP_PWM, CAP_RESERVED_BUS, CAP_SPI, CAP_STRAPPING, CAP_UART, NRF54L15_DK_PINS,
+    PinCheckReport, PinCheckVerdict, PinSpec, STM32F103C8_PINS, WireDecl, WireRole,
+    XIAO_ESP32_C5_PINS, decide_pin_facts, evaluate_board_wiring,
 };
 pub use pio_probe::{
     BridgeSafetySpec, LowSidePolarity, PIN_BKIN_OK, PIN_MOE_EN, PIN_UH, PIN_UL, PIN_VH, PIN_VL,
     PIN_WH, PIN_WL, PioEdgeSample, PioProbeReport, PioProbeStream, PioProbeVerdict, ProbeDecision,
     analyze_pio_gate_capture, decide_probe_facts, synthesize_single_phase_capture,
+};
+pub use rl_env::{
+    RL_TASKS, RlDomain, RlPairResult, RlTaskSpec, evaluate_builtin_rl_pair, lookup_rl_task,
 };
 pub use trust_vault::{
     AGENT_AGY, AGENT_CLAUDE, AGENT_CODEX, AGENT_OTHER, AGENT_UNKNOWN, DecryptRequest,

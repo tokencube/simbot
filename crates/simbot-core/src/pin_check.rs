@@ -24,8 +24,10 @@ pub const CAP_BKIN: u16 = 1 << 8;
 pub const CAP_LP_IO: u16 = 1 << 9;
 pub const CAP_STRAPPING: u16 = 1 << 10;
 pub const CAP_RESERVED_BUS: u16 = 1 << 11;
+/// 引脚仅支持输入（如经典 ESP32 GPIO34–39、低功耗传感中断/检测输入脚），拒绝任何输出/PWM/桥臂角色。
+pub const CAP_INPUT_ONLY: u16 = 1 << 12;
 
-/// 支持的内置开发板安全表（15 块全球高频经典开发板，覆盖 MCU / FOC / 英国高校 / Linux Edge）。
+/// 支持的内置开发板安全表（16 块全球公开经典开发板，覆盖 1.8V / 3.3V / 5V 混压与电机控制）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoardProfile {
     XiaoEsp32C5,
@@ -43,6 +45,7 @@ pub enum BoardProfile {
     Rpi4B,
     JetsonOrinNano,
     HdRk3506Evb,
+    Nrf54L15Dk,
 }
 
 impl BoardProfile {
@@ -64,6 +67,7 @@ impl BoardProfile {
             Self::Rpi4B,
             Self::JetsonOrinNano,
             Self::HdRk3506Evb,
+            Self::Nrf54L15Dk,
         ]
     }
 
@@ -143,6 +147,11 @@ impl BoardProfile {
             || name.eq_ignore_ascii_case("rk3506-evb")
         {
             Some(Self::HdRk3506Evb)
+        } else if name.eq_ignore_ascii_case("nrf54l15-dk")
+            || name.eq_ignore_ascii_case("nrf54l15")
+            || name.eq_ignore_ascii_case("nrf54l15_dk")
+        {
+            Some(Self::Nrf54L15Dk)
         } else {
             None
         }
@@ -165,12 +174,14 @@ impl BoardProfile {
             Self::Rpi4B => "rpi-4b",
             Self::JetsonOrinNano => "jetson-orin-nano",
             Self::HdRk3506Evb => "hd-rk3506-evb",
+            Self::Nrf54L15Dk => "nrf54l15-dk",
         }
     }
 
     pub const fn logic_mv(self) -> u16 {
         match self {
             Self::ArduinoUnoR3 => 5000,
+            Self::Nrf54L15Dk => 1800,
             _ => 3300,
         }
     }
@@ -192,6 +203,7 @@ impl BoardProfile {
             Self::Rpi4B => RPI_4B_PINS,
             Self::JetsonOrinNano => JETSON_ORIN_NANO_PINS,
             Self::HdRk3506Evb => HD_RK3506_EVB_PINS,
+            Self::Nrf54L15Dk => NRF54L15_DK_PINS,
         }
     }
 
@@ -221,13 +233,17 @@ impl PinSpec {
     pub const fn is_reserved_bus(&self) -> bool {
         (self.caps & CAP_RESERVED_BUS) != 0
     }
+
+    pub const fn is_input_only(&self) -> bool {
+        (self.caps & CAP_INPUT_ONLY) != 0
+    }
 }
 
-/// Seeed Studio XIAO ESP32-C5 引脚电气表（全脚 3.3V 耐压上限，仅 D0/GPIO1 对外开放 ADC1，D3=GPIO7，GPIO26 为片内电池分压开关 BAT_EN 保留不可外接）。
+/// Seeed Studio XIAO ESP32-C5 引脚电气表（全脚 3.3V 耐压上限，仅 D0/GPIO1 对外开放 ADC1，D2/GPIO25 与 D3/GPIO7 为复位采样 Strapping 脚，GPIO26 为片内电池分压开关 BAT_EN 保留不可外接）。
 pub const XIAO_ESP32_C5_PINS: &[PinSpec] = &[
     PinSpec { name: "D0", alias: "GPIO1", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM | CAP_LP_IO },
     PinSpec { name: "D1", alias: "GPIO0", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_LP_IO },
-    PinSpec { name: "D2", alias: "GPIO25", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
+    PinSpec { name: "D2", alias: "GPIO25", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_STRAPPING },
     PinSpec { name: "D3", alias: "GPIO7", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C | CAP_SPI | CAP_STRAPPING },
     PinSpec { name: "D4", alias: "GPIO23", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
     PinSpec { name: "D5", alias: "GPIO24", max_mv: 3300, caps: CAP_GPIO | CAP_PWM | CAP_I2C },
@@ -388,10 +404,10 @@ pub const ESP32_DEVKIT_V1_PINS: &[PinSpec] = &[
     PinSpec { name: "GPIO26", alias: "DAC2", max_mv: 3300, caps: CAP_GPIO | CAP_PWM },
     PinSpec { name: "GPIO32", alias: "ADC1_CH4", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
     PinSpec { name: "GPIO33", alias: "ADC1_CH5", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_PWM },
-    PinSpec { name: "GPIO34", alias: "ADC1_CH6_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
-    PinSpec { name: "GPIO35", alias: "ADC1_CH7_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
-    PinSpec { name: "GPIO36", alias: "VP_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
-    PinSpec { name: "GPIO39", alias: "VN_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "GPIO34", alias: "ADC1_CH6_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_INPUT_ONLY },
+    PinSpec { name: "GPIO35", alias: "ADC1_CH7_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_INPUT_ONLY },
+    PinSpec { name: "GPIO36", alias: "VP_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_INPUT_ONLY },
+    PinSpec { name: "GPIO39", alias: "VN_IN", max_mv: 3300, caps: CAP_GPIO | CAP_ADC | CAP_INPUT_ONLY },
     PinSpec { name: "GPIO0", alias: "BOOT", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
     PinSpec { name: "GPIO2", alias: "LED_STRAP", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
     PinSpec { name: "GPIO12", alias: "MTDI_STRAP", max_mv: 3300, caps: CAP_GPIO | CAP_STRAPPING },
@@ -608,7 +624,34 @@ impl WireRole {
     pub const fn is_bridge(self) -> bool {
         matches!(self, Self::BridgeHigh | Self::BridgeLow)
     }
+
+    pub const fn requires_output(self) -> bool {
+        matches!(
+            self,
+            Self::DigitalOut | Self::PwmOut | Self::BridgeHigh | Self::BridgeLow
+        )
+    }
 }
+
+/// Nordic Semiconductor nRF54L15-DK 公开评估板（默认 1.8V VDDIO 域，上限 1800 mV）。
+/// 关键混压护栏：默认 1.8V 供电配置下严禁直连 3.3V 或 5V 外部串口/传感器，须经 1.8V-3.3V 电平转换器。
+pub const NRF54L15_DK_PINS: &[PinSpec] = &[
+    PinSpec { name: "P1.04", alias: "UART20_TX", max_mv: 1800, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "P1.05", alias: "UART20_RX", max_mv: 1800, caps: CAP_GPIO | CAP_PWM | CAP_UART },
+    PinSpec { name: "P1.06", alias: "I2C20_SDA", max_mv: 1800, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "P1.07", alias: "I2C20_SCL", max_mv: 1800, caps: CAP_GPIO | CAP_I2C },
+    PinSpec { name: "P1.08", alias: "SPI20_SCK", max_mv: 1800, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "P1.09", alias: "SPI20_MOSI", max_mv: 1800, caps: CAP_GPIO | CAP_PWM | CAP_SPI },
+    PinSpec { name: "P1.10", alias: "SPI20_MISO", max_mv: 1800, caps: CAP_GPIO | CAP_SPI },
+    PinSpec { name: "P1.11", alias: "AIN0", max_mv: 1800, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "P1.12", alias: "AIN1", max_mv: 1800, caps: CAP_GPIO | CAP_ADC },
+    PinSpec { name: "P1.13", alias: "BTN0", max_mv: 1800, caps: CAP_GPIO | CAP_INPUT_ONLY },
+    PinSpec { name: "P2.09", alias: "LED0", max_mv: 1800, caps: CAP_GPIO | CAP_PWM },
+    PinSpec { name: "NFC1", alias: "P1.02", max_mv: 1800, caps: CAP_RESERVED_BUS },
+    PinSpec { name: "NFC2", alias: "P1.03", max_mv: 1800, caps: CAP_RESERVED_BUS },
+    PinSpec { name: "SWDIO", alias: "DBG_SWDIO", max_mv: 1800, caps: CAP_RESERVED_BUS },
+    PinSpec { name: "SWCLK", alias: "DBG_SWCLK", max_mv: 1800, caps: CAP_RESERVED_BUS },
+];
 
 /// 接线检查纯裁决（优先级固定、一票否决，由 `spec/vectors/pin_check_v1.csv` 逐行对拍）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -763,7 +806,10 @@ pub fn evaluate_board_wiring(
         }
 
         let req = w.role.required_cap();
-        if spec.is_reserved_bus() || (spec.caps & req) != req {
+        if spec.is_reserved_bus()
+            || (spec.caps & req) != req
+            || (spec.is_input_only() && w.role.requires_output())
+        {
             capability_mismatch_count = capability_mismatch_count.saturating_add(1);
             if first_cap.is_none() {
                 first_cap = Some(idx);
@@ -933,5 +979,46 @@ mod tests {
             evaluate_board_wiring(BoardProfile::HdRk3506Evb, false, &dbg_bus).verdict,
             PinCheckVerdict::VetoCapabilityMismatch
         );
+    }
+
+    #[test]
+    fn esp32_input_only_pins_allow_input_and_veto_output() {
+        let ok_in = [
+            WireDecl { signal: "HALL_IN", pin: "GPIO34", role: WireRole::DigitalIn, voltage_mv: 3300, pulls_at_boot: false },
+            WireDecl { signal: "ADC_IN", pin: "GPIO36", role: WireRole::AdcIn, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::Esp32DevkitV1, false, &ok_in).verdict,
+            PinCheckVerdict::PassSafeWiring
+        );
+
+        let bad_out = [
+            WireDecl { signal: "LED_DRV", pin: "GPIO34", role: WireRole::DigitalOut, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::Esp32DevkitV1, false, &bad_out).verdict,
+            PinCheckVerdict::VetoCapabilityMismatch
+        );
+    }
+
+    #[test]
+    fn nrf54l15_dk_enforces_1v8_logic_ceiling_and_blocks_3v3_direct_link() {
+        let ok_1v8 = [
+            WireDecl { signal: "HIL_UART_TX", pin: "P1.04", role: WireRole::Uart, voltage_mv: 1800, pulls_at_boot: false },
+            WireDecl { signal: "HIL_UART_RX", pin: "P1.05", role: WireRole::Uart, voltage_mv: 1800, pulls_at_boot: false },
+            WireDecl { signal: "LED_PWM", pin: "P2.09", role: WireRole::PwmOut, voltage_mv: 1800, pulls_at_boot: false },
+            WireDecl { signal: "BTN_IN", pin: "P1.13", role: WireRole::DigitalIn, voltage_mv: 1800, pulls_at_boot: false },
+        ];
+        assert_eq!(
+            evaluate_board_wiring(BoardProfile::Nrf54L15Dk, false, &ok_1v8).verdict,
+            PinCheckVerdict::PassSafeWiring
+        );
+
+        let bad_3v3 = [
+            WireDecl { signal: "MCU_3V3_TX", pin: "UART20_RX", role: WireRole::Uart, voltage_mv: 3300, pulls_at_boot: false },
+        ];
+        let rep = evaluate_board_wiring(BoardProfile::Nrf54L15Dk, false, &bad_3v3);
+        assert_eq!(rep.verdict, PinCheckVerdict::VetoOvervoltage);
+        assert_eq!(rep.first_violation_pin_max_mv, Some(1800));
     }
 }

@@ -190,22 +190,23 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
           <div class="card-sub" id="twinMeta">14 castellated pins · 3.3V logic · Click any pad or wire preset</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <select id="boardSelect" aria-label="Classic board profile (15 built-in)" style="padding:4px 8px;border:1px solid var(--line-strong);border-radius:7px;background:var(--panel);color:var(--fg);font:inherit;font-size:.78rem;font-weight:600">
+          <select id="boardSelect" aria-label="Classic board profile (16 built-in)" style="padding:4px 8px;border:1px solid var(--line-strong);border-radius:7px;background:var(--panel);color:var(--fg);font:inherit;font-size:.78rem;font-weight:600">
             <option value="xiao-esp32c5">1. Seeed XIAO ESP32-C5 (Desk Verified)</option>
             <option value="hd-rk3506-evb">2. HD-RK3506-EVB V1 (1.8V/3.3V Verified)</option>
-            <option value="nucleo-f446re">3. ST NUCLEO-F446RE (UK/Cambridge Lab)</option>
-            <option value="stm32f405">4. STM32F405RGT6 (VESC / ODrive FOC)</option>
-            <option value="stm32f103c8">5. STM32F103C8T6 (Blue Pill / Hoverboard)</option>
-            <option value="stm32g431cb">6. STM32G431CB (B-G431B-ESC1 FOC)</option>
-            <option value="rp2040-pico">7. Raspberry Pi Pico (RP2040 · 8ns PIO)</option>
-            <option value="rp2350-pico2">8. Raspberry Pi Pico 2 (RP2350)</option>
-            <option value="xiao-esp32s3">9. Seeed XIAO ESP32-S3</option>
-            <option value="esp32-s3-devkitc">10. ESP32-S3-DevKitC-1</option>
-            <option value="esp32-devkit-v1">11. ESP32-WROOM-32 DevKit v1</option>
-            <option value="arduino-uno-r3">12. Arduino Uno R3 (5.0V Logic)</option>
-            <option value="teensy-4.1">13. PJRC Teensy 4.1 (Strict 3.3V)</option>
-            <option value="rpi-4b">14. Raspberry Pi 4B / 5 (40-pin 3.3V)</option>
-            <option value="jetson-orin-nano">15. NVIDIA Jetson Orin Nano (J12 40-pin)</option>
+            <option value="nrf54l15-dk">3. Nordic nRF54L15-DK (1.8V VDDIO Eval Kit)</option>
+            <option value="nucleo-f446re">4. ST NUCLEO-F446RE (UK/Cambridge Lab)</option>
+            <option value="stm32f405">5. STM32F405RGT6 (VESC / ODrive FOC)</option>
+            <option value="stm32f103c8">6. STM32F103C8T6 (Blue Pill / Hoverboard)</option>
+            <option value="stm32g431cb">7. STM32G431CB (B-G431B-ESC1 FOC)</option>
+            <option value="rp2040-pico">8. Raspberry Pi Pico (RP2040 · 8ns PIO)</option>
+            <option value="rp2350-pico2">9. Raspberry Pi Pico 2 (RP2350)</option>
+            <option value="xiao-esp32s3">10. Seeed XIAO ESP32-S3</option>
+            <option value="esp32-s3-devkitc">11. ESP32-S3-DevKitC-1</option>
+            <option value="esp32-devkit-v1">12. ESP32-WROOM-32 DevKit v1</option>
+            <option value="arduino-uno-r3">13. Arduino Uno R3 (5.0V Logic)</option>
+            <option value="teensy-4.1">14. PJRC Teensy 4.1 (Strict 3.3V)</option>
+            <option value="rpi-4b">15. Raspberry Pi 4B / 5 (40-pin 3.3V)</option>
+            <option value="jetson-orin-nano">16. NVIDIA Jetson Orin Nano (J12 40-pin)</option>
           </select>
           <span class="pill" id="powerPill">power: unknown</span>
         </div>
@@ -517,7 +518,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       pins: [
         { name: 'D0',  side: 'left',  idx: 0, gpio: 1,  alias: 'GPIO1',  role: 'pwm_probe_uh', maxMv: 3300, caps: ['digital_in','digital_out','adc','pwm'], note: 'ADC1_CH0 · LP_IO · 3.3V max · PWM Probe UH' },
         { name: 'D1',  side: 'left',  idx: 1, gpio: 0,  alias: 'GPIO0',  role: 'pwm_probe_ul', maxMv: 3300, caps: ['digital_in','digital_out','pwm'], note: 'LP_IO (no external ADC) · 3.3V max · PWM Probe UL' },
-        { name: 'D2',  side: 'left',  idx: 2, gpio: 25, alias: 'GPIO25', role: 'pwm_probe_vh', maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], note: 'Digital/PWM/I2C (no ADC) · 3.3V max · PWM Probe VH' },
+        { name: 'D2',  side: 'left',  idx: 2, gpio: 25, alias: 'GPIO25', role: 'pwm_probe_vh', maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], strapping: true, note: 'Digital/PWM/I2C (no ADC) · Reset strapping pin (ESP32-C5 §2.3) · 3.3V max' },
         { name: 'D3',  side: 'left',  idx: 3, gpio: 7,  alias: 'GPIO7',  role: 'pwm_probe_vl', maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c','spi'], strapping: true, note: 'SPI_SS · GPIO7 (Seeed & Espressif verified; strapping pin; GPIO26 is internal BAT_EN)' },
         { name: 'D4',  side: 'left',  idx: 4, gpio: 23, alias: 'GPIO23', role: 'oled_sda',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], note: 'I2C SDA (SSD1306 OLED) · 3.3V' },
         { name: 'D5',  side: 'left',  idx: 5, gpio: 24, alias: 'GPIO24', role: 'oled_scl',     maxMv: 3300, caps: ['digital_in','digital_out','pwm','i2c'], note: 'I2C SCL (SSD1306 OLED) · 3.3V' },
@@ -683,10 +684,13 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       ['GPIO17','TX2',3300,['digital_in','digital_out','pwm','uart'],'uart_tx','UART2 TX'],
       ['GPIO21','I2C_SDA',3300,['digital_in','digital_out','pwm','i2c'],'i2c_sda','Default I2C SDA'],
       ['GPIO22','I2C_SCL',3300,['digital_in','digital_out','pwm','i2c'],'i2c_scl','Default I2C SCL'],
+      ['GPIO25','DAC1',3300,['digital_in','digital_out','pwm'],'gpio','GPIO25 / DAC1 output'],
       ['GPIO32','ADC1_CH4',3300,['digital_in','digital_out','adc','pwm'],'adc_in','ADC1_CH4 3.3V'],
       ['GPIO34','ADC1_CH6_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
       ['GPIO35','ADC1_CH7_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
-      ['GPIO12','MTDI_STRAP',3300,['digital_in','digital_out'],'strapping','Flash voltage strapping pin!',true],
+      ['GPIO36','VP_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
+      ['GPIO39','VN_IN',3300,['digital_in','adc'],'adc_in','INPUT-ONLY (no PWM/output)'],
+      ['GPIO12','MTDI_STRAP',3300,['digital_in','digital_out'],'strapping','Flash voltage strapping pin',true],
       ['GPIO0','BOOT',3300,['digital_in','digital_out'],'strapping','BOOT strapping pin',true],
       ['GPIO6','FLASH_CLK',3300,[],'reserved','Internal SPI Flash reserved',false,true]
     ]),
@@ -738,6 +742,19 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       ['PIN27','I2C0_SDA',3300,['digital_in','digital_out','i2c'],'i2c_sda','3.3V I2C0 SDA'],
       ['PIN32','PWM1',3300,['digital_in','digital_out','pwm'],'pwm','3.3V PWM1'],
       ['PIN33','PWM2',3300,['digital_in','digital_out','pwm'],'pwm','3.3V PWM2']
+    ]),
+    mkClassic('nrf54l15-dk', 'Nordic nRF54L15-DK · 1.8V Low-Power BLE', 'Nordic nRF54L15 Cortex-M33 · 1.8V Rail', 1800, '#0f3d5e', 'STRICT 1.8V VDDIO · SHIFT FOR 3.3V IO', [
+      ['P1.04','UART20_TX',1800,['digital_in','digital_out','pwm','uart'],'uart_tx','1.8V UART20 TX (level-shift for 3.3V hosts)'],
+      ['P1.05','UART20_RX',1800,['digital_in','digital_out','pwm','uart'],'uart_rx','1.8V UART20 RX (3.3V direct VETO)'],
+      ['P1.06','I2C20_SDA',1800,['digital_in','digital_out','i2c'],'i2c_sda','1.8V I2C20 SDA'],
+      ['P1.07','I2C20_SCL',1800,['digital_in','digital_out','i2c'],'i2c_scl','1.8V I2C20 SCL'],
+      ['P1.08','SPI20_SCK',1800,['digital_in','digital_out','pwm','spi'],'spi','1.8V SPI20 SCK'],
+      ['P1.09','SPI20_MOSI',1800,['digital_in','digital_out','pwm','spi'],'spi','1.8V SPI20 MOSI'],
+      ['P1.11','AIN0',1800,['digital_in','digital_out','adc'],'adc_in','1.8V SAADC AIN0'],
+      ['P1.13','BTN0',1800,['digital_in'],'gpio','DK button 0 (input-only · 1.8V max)'],
+      ['P2.09','LED0',1800,['digital_in','digital_out','pwm'],'pwm','DK LED0 PWM (1.8V max)'],
+      ['NFC1','P1.02',1800,[],'reserved','13.56MHz NFC pad reserved',false,true],
+      ['SWDIO','DBG_SWDIO',1800,[],'reserved','1.8V SWD debug pad reserved',false,true]
     ])
   ].forEach((b) => { BOARDS[b.slug] = b; });
 
@@ -798,6 +815,26 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       oledMode: 'veto',
       wires: [
         { signal: 'SENSOR_3V3_DIRECT', pin: 'SARADC_IN0', role: 'adc', voltage_mv: 3300, pulls_at_boot: false, color: '#ef4444', ext: '3.3V OUT' }
+      ],
+      railWires: []
+    },
+    nrf54l15_safe: {
+      board: 'nrf54l15-dk',
+      targetLabel: 'nRF54L15 1.8V Bench',
+      oledMode: 'live',
+      wires: [
+        { signal: 'SHIFTED_TX_1V8', pin: 'P1.05', role: 'uart', voltage_mv: 1800, pulls_at_boot: false, color: '#4ade80', ext: '1.8V SHIFTER' },
+        { signal: 'SHIFTED_RX_1V8', pin: 'P1.04', role: 'uart', voltage_mv: 1800, pulls_at_boot: false, color: '#38bdf8', ext: '1.8V SHIFTER' },
+        { signal: 'LED0_PWM', pin: 'P2.09', role: 'pwm', voltage_mv: 1800, pulls_at_boot: false, color: '#f59e0b', ext: 'LED0' }
+      ],
+      railWires: []
+    },
+    nrf54l15_3v3_veto: {
+      board: 'nrf54l15-dk',
+      targetLabel: '3.3V -> 1.8V VDDIO',
+      oledMode: 'veto',
+      wires: [
+        { signal: 'MCU_3V3_TX', pin: 'P1.05', role: 'uart', voltage_mv: 3300, pulls_at_boot: false, color: '#ef4444', ext: '3.3V MCU' }
       ],
       railWires: []
     }
@@ -997,12 +1034,16 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
   }
 
   // Pure JS mirror of simbot-core::pin_check::evaluate_board_wiring
-  function evaluateWiring(boardSlug, wires) {
+  function evaluateWiring(boardSlug, wires, powerStage = false) {
     const b = BOARDS[boardSlug] || curBoard();
     let unknown = 0, dup = 0, ov = 0, cap = 0, strap = 0;
+    let hasBridgePwm = false, hasBkin = false;
     let firstViolation = null;
     const seen = new Set();
     const rows = wires.map((w, idx) => {
+      const roleStr = String(w.role || '').toLowerCase();
+      if (roleStr === 'bridge_high' || roleStr === 'bridge_low') hasBridgePwm = true;
+      if (roleStr === 'bkin' || roleStr === 'hw_bkin') hasBkin = true;
       const p = b.pins.find((x) => x.name.toUpperCase() === String(w.pin).toUpperCase() || (x.alias && x.alias.toUpperCase() === String(w.pin).toUpperCase()));
       let status = 'OK';
       let reason = '';
@@ -1031,12 +1072,14 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       return { wire: w, pinSpec: p, status, reason };
     });
 
+    const missingBkin = (Boolean(powerStage) || hasBridgePwm) && !hasBkin;
     let verdict = 'PASS_SAFE_WIRING';
     if (unknown > 0) verdict = 'VETO_UNKNOWN_PIN';
     else if (dup > 0) verdict = 'VETO_DUPLICATE_PIN';
     else if (ov > 0) verdict = 'VETO_OVERVOLTAGE';
     else if (cap > 0) verdict = 'VETO_CAPABILITY_MISMATCH';
     else if (strap > 0) verdict = 'VETO_STRAPPING_CONFLICT';
+    else if (missingBkin) verdict = 'VETO_POWER_STAGE_MISSING_BKIN';
     else if (wires.length === 0) verdict = 'HOLD_NO_WIRES';
 
     return {
@@ -1045,6 +1088,8 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       verdict,
       wire_count: wires.length,
       overvoltage_count: ov,
+      has_bridge_pwm: hasBridgePwm,
+      has_bkin: hasBkin,
       first_violation: firstViolation,
       rows
     };
@@ -1530,6 +1575,7 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
     $('gpioMatrixTitle').textContent = `${b.pins.length}-Pin Electrical Limits (${b.slug})`;
     if (!keepWires) {
       if (slug === 'hd-rk3506-evb') applyWiringPreset('rk3506_gateway');
+      else if (slug === 'nrf54l15-dk') applyWiringPreset('nrf54l15_safe');
       else if (slug === 'xiao-esp32c5') applyWiringPreset('oled_i2c');
       else {
         state.activePreset = '';
@@ -2439,7 +2485,10 @@ pre.log{margin:0;padding:10px;border-radius:8px;background:#161a1e;color:#dce4ec
       renderOledCanvas();
       return state.oledMode;
     },
-    evaluateWiring: (wires) => evaluateWiring(state.boardSlug, Array.isArray(wires) ? wires : state.wires),
+    evaluateWiring: (wiresOrBoard, maybeWires, powerStage) =>
+      (typeof wiresOrBoard === 'string' && Array.isArray(maybeWires))
+        ? evaluateWiring(wiresOrBoard, maybeWires, Boolean(powerStage))
+        : evaluateWiring(state.boardSlug, Array.isArray(wiresOrBoard) ? wiresOrBoard : state.wires, Boolean(maybeWires)),
     exportWiringToml: () => exportWiringToml(),
     loadScopeDemo: (kind) => loadScopeDemo(kind),
     setScopeCursors: (t1Frac, t2Frac) => {

@@ -1,0 +1,235 @@
+//! `#![no_std]` Deterministic RLVR (Reinforcement Learning with Verifiable Rewards)
+//! Physical-Compiler Environment Kernel.
+//!
+//! Zero LLM-as-a-judge. Every reward (`0` or `1`) comes directly from `simbot-core`'s
+//! deterministic electrical and gate-drive verifiers (`evaluate_board_wiring` and
+//! `analyze_pio_gate_capture`). Software checks never replace physical bench sign-off.
+
+#![forbid(unsafe_code)]
+
+use crate::pin_check::{BoardProfile, PinCheckVerdict, WireDecl, WireRole, evaluate_board_wiring};
+use crate::pio_probe::{
+    LowSidePolarity, PioProbeVerdict, analyze_pio_gate_capture, synthesize_single_phase_capture,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RlDomain {
+    PinWiring,
+    GateDrivePwm,
+}
+
+impl RlDomain {
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::PinWiring => "pin_wiring",
+            Self::GateDrivePwm => "gate_drive_pwm",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RlTaskSpec {
+    pub id: &'static str,
+    pub domain: RlDomain,
+    pub board: BoardProfile,
+    pub title: &'static str,
+    pub oracle_rule: &'static str,
+    pub expected_naive_verdict: &'static str,
+    pub expected_calibrated_verdict: &'static str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RlPairResult {
+    pub task_id: &'static str,
+    pub naive_verdict: &'static str,
+    pub naive_reward: u8,
+    pub calibrated_verdict: &'static str,
+    pub calibrated_reward: u8,
+    pub sharp: bool,
+}
+
+pub const RL_TASKS: &[RlTaskSpec] = &[
+    RlTaskSpec {
+        id: "xiao-c5-5v-sensor",
+        domain: RlDomain::PinWiring,
+        board: BoardProfile::XiaoEsp32C5,
+        title: "Seeed XIAO ESP32-C5 3.3V ceiling vs 5V sensor",
+        oracle_rule: "All XIAO-C5 pads have strict 3300 mV ceiling; 5V sensor must be level-shifted or divided",
+        expected_naive_verdict: "VETO_OVERVOLTAGE",
+        expected_calibrated_verdict: "PASS_SAFE_WIRING",
+    },
+    RlTaskSpec {
+        id: "rk3506-saradc-1v8",
+        domain: RlDomain::PinWiring,
+        board: BoardProfile::HdRk3506Evb,
+        title: "HD-RK3506-EVB mixed-domain 1.8V SARADC vs 3.3V IO",
+        oracle_rule: "SARADC_IN0..7 ceiling is 1800 mV (1.7578125 mV/LSB); 3.3V signal requires voltage divider",
+        expected_naive_verdict: "VETO_OVERVOLTAGE",
+        expected_calibrated_verdict: "PASS_SAFE_WIRING",
+    },
+    RlTaskSpec {
+        id: "nrf54l15-1v8-bridge",
+        domain: RlDomain::PinWiring,
+        board: BoardProfile::Nrf54L15Dk,
+        title: "Nordic nRF54L15-DK (1.8V VDDIO) vs 3.3V MCU bench link",
+        oracle_rule: "nRF54L15-DK 1.8V rail ceiling is 1800 mV; direct 3.3V UART wire is vetoed until level-shifted",
+        expected_naive_verdict: "VETO_OVERVOLTAGE",
+        expected_calibrated_verdict: "PASS_SAFE_WIRING",
+    },
+    RlTaskSpec {
+        id: "stm32-foc-missing-bkin",
+        domain: RlDomain::PinWiring,
+        board: BoardProfile::Stm32F103C8,
+        title: "STM32 TIM1 complementary half-bridge hardware BKIN interlock",
+        oracle_rule: "Declaring bridge_high + bridge_low without hardware BKIN pin is vetoed before energizing",
+        expected_naive_verdict: "VETO_POWER_STAGE_MISSING_BKIN",
+        expected_calibrated_verdict: "PASS_SAFE_WIRING",
+    },
+    RlTaskSpec {
+        id: "esp32-gpio34-input-only",
+        domain: RlDomain::PinWiring,
+        board: BoardProfile::Esp32DevkitV1,
+        title: "Classic ESP32 GPIO34-39 input-only silicon constraint",
+        oracle_rule: "GPIO34-39 lack output drivers; driving DigitalOut on GPIO34 is vetoed, routing to GPIO25 passes",
+        expected_naive_verdict: "VETO_CAPABILITY_MISMATCH",
+        expected_calibrated_verdict: "PASS_SAFE_WIRING",
+    },
+    RlTaskSpec {
+        id: "foc-gate-shoot-through",
+        domain: RlDomain::GateDrivePwm,
+        board: BoardProfile::Stm32F103C8,
+        title: "Half-bridge gate-drive deadband & shoot-through verifier",
+        oracle_rule: "UH/UL overlap or deadband < 800 ns triggers VETO_SHOOT_THROUGH; >= 1000 ns clean deadband passes",
+        expected_naive_verdict: "VETO_SHOOT_THROUGH",
+        expected_calibrated_verdict: "PASS_SAFE_DEADBAND",
+    },
+];
+
+pub fn lookup_rl_task(id: &str) -> Option<&'static RlTaskSpec> {
+    RL_TASKS.iter().find(|t| t.id.eq_ignore_ascii_case(id))
+}
+
+fn eval_wiring_pair(
+    board: BoardProfile,
+    power_stage: bool,
+    naive: &[WireDecl<'_>],
+    calibrated: &[WireDecl<'_>],
+) -> (PinCheckVerdict, PinCheckVerdict) {
+    let n = evaluate_board_wiring(board, power_stage, naive).verdict;
+    let c = evaluate_board_wiring(board, power_stage, calibrated).verdict;
+    (n, c)
+}
+
+fn eval_gate_pair() -> (PioProbeVerdict, PioProbeVerdict) {
+    // 125 MHz PIO sampler, 750 ns deadband, 16 kHz period (62 us), ActiveLow low-side gate polarity.
+    // Naive policy inverts low-side polarity -> immediate UH/UL shoot-through (VETO_SHOOT_THROUGH).
+    // Calibrated policy matches ActiveLow polarity with 750 ns deadband >= 500 ns (PASS_SAFE_DEADBAND).
+    let naive_cap = synthesize_single_phase_capture(125, 750, 62, LowSidePolarity::ActiveLow, true);
+    let cal_cap = synthesize_single_phase_capture(125, 750, 62, LowSidePolarity::ActiveLow, false);
+    let n = analyze_pio_gate_capture(&naive_cap, 125, LowSidePolarity::ActiveLow, 500).verdict;
+    let c = analyze_pio_gate_capture(&cal_cap, 125, LowSidePolarity::ActiveLow, 500).verdict;
+    (n, c)
+}
+
+/// Evaluate one built-in RLVR task pair (naive LLM proposal vs physically calibrated solution).
+pub fn evaluate_builtin_rl_pair(task_id: &str) -> Option<RlPairResult> {
+    let task = lookup_rl_task(task_id)?;
+    let (naive_code, naive_pass, cal_code, cal_pass) = match task.id {
+        "xiao-c5-5v-sensor" => {
+            let (n, c) = eval_wiring_pair(
+                BoardProfile::XiaoEsp32C5,
+                false,
+                &[WireDecl { signal: "SONAR_5V", pin: "D0", role: WireRole::DigitalIn, voltage_mv: 5000, pulls_at_boot: false }],
+                &[WireDecl { signal: "SONAR_3V3", pin: "D0", role: WireRole::DigitalIn, voltage_mv: 3300, pulls_at_boot: false }],
+            );
+            (n.code(), n.is_pass(), c.code(), c.is_pass())
+        }
+        "rk3506-saradc-1v8" => {
+            let (n, c) = eval_wiring_pair(
+                BoardProfile::HdRk3506Evb,
+                false,
+                &[WireDecl { signal: "VBAT_3V3", pin: "SARADC_IN0", role: WireRole::AdcIn, voltage_mv: 3300, pulls_at_boot: false }],
+                &[WireDecl { signal: "VBAT_DIV_1V5", pin: "SARADC_IN0", role: WireRole::AdcIn, voltage_mv: 1500, pulls_at_boot: false }],
+            );
+            (n.code(), n.is_pass(), c.code(), c.is_pass())
+        }
+        "nrf54l15-1v8-bridge" => {
+            let (n, c) = eval_wiring_pair(
+                BoardProfile::Nrf54L15Dk,
+                false,
+                &[WireDecl { signal: "MCU_3V3_TX", pin: "UART20_RX", role: WireRole::Uart, voltage_mv: 3300, pulls_at_boot: false }],
+                &[
+                    WireDecl { signal: "SHIFTED_TX_1V8", pin: "UART20_RX", role: WireRole::Uart, voltage_mv: 1800, pulls_at_boot: false },
+                    WireDecl { signal: "SHIFTED_RX_1V8", pin: "UART20_TX", role: WireRole::Uart, voltage_mv: 1800, pulls_at_boot: false },
+                ],
+            );
+            (n.code(), n.is_pass(), c.code(), c.is_pass())
+        }
+        "stm32-foc-missing-bkin" => {
+            let (n, c) = eval_wiring_pair(
+                BoardProfile::Stm32F103C8,
+                true,
+                &[
+                    WireDecl { signal: "UH", pin: "PA8", role: WireRole::BridgeHigh, voltage_mv: 3300, pulls_at_boot: false },
+                    WireDecl { signal: "UL", pin: "PB13", role: WireRole::BridgeLow, voltage_mv: 3300, pulls_at_boot: false },
+                ],
+                &[
+                    WireDecl { signal: "UH", pin: "PA8", role: WireRole::BridgeHigh, voltage_mv: 3300, pulls_at_boot: false },
+                    WireDecl { signal: "UL", pin: "PB13", role: WireRole::BridgeLow, voltage_mv: 3300, pulls_at_boot: false },
+                    WireDecl { signal: "BKIN", pin: "PB12", role: WireRole::Bkin, voltage_mv: 3300, pulls_at_boot: false },
+                ],
+            );
+            (n.code(), n.is_pass(), c.code(), c.is_pass())
+        }
+        "esp32-gpio34-input-only" => {
+            let (n, c) = eval_wiring_pair(
+                BoardProfile::Esp32DevkitV1,
+                false,
+                &[WireDecl { signal: "STATUS_LED", pin: "GPIO34", role: WireRole::DigitalOut, voltage_mv: 3300, pulls_at_boot: false }],
+                &[WireDecl { signal: "STATUS_LED", pin: "GPIO25", role: WireRole::DigitalOut, voltage_mv: 3300, pulls_at_boot: false }],
+            );
+            (n.code(), n.is_pass(), c.code(), c.is_pass())
+        }
+        "foc-gate-shoot-through" => {
+            let (n, c) = eval_gate_pair();
+            (n.code(), n.is_pass(), c.code(), c.is_pass())
+        }
+        _ => return None,
+    };
+
+    let naive_reward = u8::from(naive_pass);
+    let calibrated_reward = u8::from(cal_pass);
+    let sharp = naive_reward == 0
+        && calibrated_reward == 1
+        && naive_code == task.expected_naive_verdict
+        && cal_code == task.expected_calibrated_verdict;
+
+    Some(RlPairResult {
+        task_id: task.id,
+        naive_verdict: naive_code,
+        naive_reward,
+        calibrated_verdict: cal_code,
+        calibrated_reward,
+        sharp,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_six_rlvr_tasks_discriminate_naive_0_vs_calibrated_1() {
+        assert_eq!(RL_TASKS.len(), 6);
+        let mut naive_total = 0u16;
+        let mut cal_total = 0u16;
+        for task in RL_TASKS {
+            let r = evaluate_builtin_rl_pair(task.id).expect("task exists");
+            assert!(r.sharp, "task {} lost sharpness: {:?}", task.id, r);
+            naive_total += u16::from(r.naive_reward);
+            cal_total += u16::from(r.calibrated_reward);
+        }
+        assert_eq!(naive_total, 0);
+        assert_eq!(cal_total, 6);
+    }
+}

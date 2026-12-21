@@ -42,11 +42,11 @@ fn version_and_list_boards_expose_sha256_and_all_four_boards() {
         "xiao-esp32c5", "xiao-esp32s3", "esp32-s3-devkitc", "esp32-devkit-v1",
         "stm32f103c8", "stm32f405", "stm32g431cb", "nucleo-f446re",
         "rp2040-pico", "rp2350-pico2", "arduino-uno-r3", "teensy-4.1",
-        "rpi-4b", "jetson-orin-nano", "hd-rk3506-evb",
+        "rpi-4b", "jetson-orin-nano", "hd-rk3506-evb", "nrf54l15-dk",
     ] {
         assert!(slugs.contains(&expected), "missing board {expected}: {slugs:?}");
     }
-    assert_eq!(slugs.len(), 15);
+    assert_eq!(slugs.len(), 16);
     assert!(bj.get("accepted_roles").and_then(JsonVal::as_arr).is_some());
     assert!(bj.get("example_toml").and_then(JsonVal::as_str).is_some());
 }
@@ -161,6 +161,68 @@ fn stm32f405_and_xiao_esp32s3_safety_rules_work_end_to_end() {
     let r6 = Command::new(bin()).args(["pin-check", c5_bad_adc.to_str().unwrap()]).output().unwrap();
     assert_eq!(r6.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&r6.stdout).contains("VETO_CAPABILITY_MISMATCH"));
+
+    // Classic ESP32 GPIO34 input-only must veto DigitalOut
+    let esp32_in_only = dir.join("esp32_g34_out.toml");
+    std::fs::write(&esp32_in_only, "board = \"esp32-devkit-v1\"\n[[wire]]\nsignal = \"LED_DRV\"\npin = \"GPIO34\"\nrole = \"digital_out\"\nvoltage_mv = 3300\n").unwrap();
+    let r7 = Command::new(bin()).args(["pin-check", esp32_in_only.to_str().unwrap()]).output().unwrap();
+    assert_eq!(r7.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&r7.stdout).contains("VETO_CAPABILITY_MISMATCH"));
+
+    // Nordic nRF54L15-DK (16th built-in public board): 3.3V direct link into 1.8V VDDIO must veto (>1800 mV)
+    let nrf_bad = dir.join("nrf_3v3_bad.toml");
+    std::fs::write(&nrf_bad, "board = \"nrf54l15-dk\"\n[[wire]]\nsignal = \"MCU_TX\"\npin = \"UART20_RX\"\nrole = \"uart\"\nvoltage_mv = 3300\n").unwrap();
+    let r8 = Command::new(bin()).args(["pin-check", nrf_bad.to_str().unwrap()]).output().unwrap();
+    assert_eq!(r8.status.code(), Some(1));
+    let r8_out = String::from_utf8_lossy(&r8.stdout);
+    assert!(r8_out.contains("VETO_OVERVOLTAGE") && r8_out.contains("\"pin_max_mv\":1800"), "{r8_out}");
+
+    // --list-boards exposes all 16 public boards including nrf54l15-dk
+    let lb = Command::new(bin()).args(["pin-check", "--list-boards"]).output().unwrap();
+    assert_eq!(lb.status.code(), Some(0));
+    let lb_j = parse_json(&String::from_utf8_lossy(&lb.stdout)).expect("valid boards json");
+    let boards = lb_j.get("boards").and_then(JsonVal::as_arr).expect("boards arr");
+    assert_eq!(boards.len(), 16);
+    assert!(String::from_utf8_lossy(&lb.stdout).contains("\"board\":\"nrf54l15-dk\""));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rl_env_benchmark_and_step_verifiers_return_deterministic_rewards() {
+    let dir = std::env::temp_dir().join(format!("simbot-cli-rlenv-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // 1. --list returns 6 verifiable physical-compiler tasks
+    let ls = Command::new(bin()).args(["rl-env", "--list"]).output().unwrap();
+    assert_eq!(ls.status.code(), Some(0));
+    let ls_j = parse_json(&String::from_utf8_lossy(&ls.stdout)).expect("list json");
+    assert_eq!(ls_j.get("task_count").and_then(JsonVal::as_f64), Some(6.0));
+
+    // 2. --benchmark discriminates 0/6 naive vs 6/6 calibrated sharply
+    let bm = Command::new(bin()).args(["rl-env", "--benchmark"]).output().unwrap();
+    assert_eq!(bm.status.code(), Some(0), "{}", String::from_utf8_lossy(&bm.stdout));
+    let bm_j = parse_json(&String::from_utf8_lossy(&bm.stdout)).expect("bench json");
+    assert_eq!(bm_j.get("naive_score").and_then(JsonVal::as_f64), Some(0.0));
+    assert_eq!(bm_j.get("calibrated_score").and_then(JsonVal::as_f64), Some(6.0));
+    assert_eq!(bm_j.get("discriminator_sharp").and_then(JsonVal::as_bool), Some(true));
+
+    // 3. Single-step RLVR evaluation on nrf54l15-1v8-bridge: naive 3.3V -> reward 0, 1.8V -> reward 1
+    let bad = dir.join("naive_nrf.toml");
+    std::fs::write(&bad, "board = \"nrf54l15-dk\"\n[[wire]]\nsignal = \"MCU_3V3\"\npin = \"UART20_RX\"\nrole = \"uart\"\nvoltage_mv = 3300\n").unwrap();
+    let s0 = Command::new(bin()).args(["rl-env", "--task", "nrf54l15-1v8-bridge", "--wiring", bad.to_str().unwrap()]).output().unwrap();
+    assert_eq!(s0.status.code(), Some(1));
+    let s0_j = parse_json(&String::from_utf8_lossy(&s0.stdout)).expect("step 0 json");
+    assert_eq!(s0_j.get("reward").and_then(JsonVal::as_f64), Some(0.0));
+    assert_eq!(s0_j.get("verdict").and_then(JsonVal::as_str), Some("VETO_OVERVOLTAGE"));
+
+    let good = dir.join("cal_nrf.toml");
+    std::fs::write(&good, "board = \"nrf54l15-dk\"\n[[wire]]\nsignal = \"SHIFT_1V8\"\npin = \"UART20_RX\"\nrole = \"uart\"\nvoltage_mv = 1800\n").unwrap();
+    let s1 = Command::new(bin()).args(["rl-env", "--task", "nrf54l15-1v8-bridge", "--wiring", good.to_str().unwrap()]).output().unwrap();
+    assert_eq!(s1.status.code(), Some(0));
+    let s1_j = parse_json(&String::from_utf8_lossy(&s1.stdout)).expect("step 1 json");
+    assert_eq!(s1_j.get("reward").and_then(JsonVal::as_f64), Some(1.0));
+    assert_eq!(s1_j.get("verdict").and_then(JsonVal::as_str), Some("PASS_SAFE_WIRING"));
 
     let _ = std::fs::remove_dir_all(&dir);
 }

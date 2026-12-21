@@ -8,7 +8,7 @@ use std::process;
 use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
-use crate::{mcap, net, pin_check, pwm, self_update, trust, twin, ui};
+use crate::{mcap, net, pin_check, pwm, rl_env, self_update, trust, twin, ui};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -34,6 +34,11 @@ pub const COMMANDS: &[Cmd] = &[
         name: "mcap-check",
         usage: "simbot mcap-check <recording.mcap> [--max-gap-ms MS]",
         summary: "Stream-check an MCAP v0 recording for framing, IEEE CRC-32, monotonic clock and sensor dropouts",
+    },
+    Cmd {
+        name: "rl-env",
+        usage: "simbot rl-env --list | --benchmark | --task <id> --wiring <file.toml>",
+        summary: "Deterministic RLVR physical-compiler environment (0/1 verifiable rewards from Rust, no LLM judge)",
     },
     Cmd {
         name: "vd-verify",
@@ -164,6 +169,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
             Some("pwm-check") => pwm::print_pwm_help(),
             Some("pin-check") => pin_check::print_pin_help(),
             Some("mcap-check") => mcap::print_mcap_help(),
+            Some("rl-env") => rl_env::print_rl_env_help(),
             Some("twin-drift") => twin::print_twin_help(),
             Some("ui") => ui::print_ui_help(),
             Some("self") => self_update::print_self_help(),
@@ -182,6 +188,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
         "pwm-check" => pwm::cmd_pwm_check(rest),
         "pin-check" => pin_check::cmd_pin_check(rest),
         "mcap-check" => mcap::cmd_mcap_check(rest),
+        "rl-env" => rl_env::cmd_rl_env(rest),
         "vd-verify" => cmd_vd_verify(rest),
         "twin-drift" => twin::cmd_twin_drift(rest),
         "ui" => ui::cmd_ui(rest),
