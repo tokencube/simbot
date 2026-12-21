@@ -11,11 +11,14 @@ use crate::pin_check::{BoardProfile, PinCheckVerdict, WireDecl, WireRole, evalua
 use crate::pio_probe::{
     LowSidePolarity, PioProbeVerdict, analyze_pio_gate_capture, synthesize_single_phase_capture,
 };
+use crate::shan_io::{ActuatorSpec, InputFusionState, evaluate_shan_io_gate};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RlDomain {
     PinWiring,
     GateDrivePwm,
+    SensorFusionInput,
+    ActuatorOutput,
 }
 
 impl RlDomain {
@@ -23,6 +26,8 @@ impl RlDomain {
         match self {
             Self::PinWiring => "pin_wiring",
             Self::GateDrivePwm => "gate_drive_pwm",
+            Self::SensorFusionInput => "sensor_fusion_input",
+            Self::ActuatorOutput => "actuator_output",
         }
     }
 }
@@ -102,6 +107,24 @@ pub const RL_TASKS: &[RlTaskSpec] = &[
         oracle_rule: "UH/UL overlap or deadband < 800 ns triggers VETO_SHOOT_THROUGH; >= 1000 ns clean deadband passes",
         expected_naive_verdict: "VETO_SHOOT_THROUGH",
         expected_calibrated_verdict: "PASS_SAFE_DEADBAND",
+    },
+    RlTaskSpec {
+        id: "sensor-fusion-divergence-veto",
+        domain: RlDomain::SensorFusionInput,
+        board: BoardProfile::Stm32F405,
+        title: "Shan IO Input (I): redundant sensor fusion divergence & freshness guard",
+        oracle_rule: "Divergent or stale multi-sensor fusion must veto actuator command; calibrated fresh fusion passes",
+        expected_naive_verdict: "VETO_FUSION_DIVERGENCE",
+        expected_calibrated_verdict: "PASS_SHAN_IO_SAFE",
+    },
+    RlTaskSpec {
+        id: "hydraulic-overpressure-interlock",
+        domain: RlDomain::ActuatorOutput,
+        board: BoardProfile::Stm32F405,
+        title: "Shan IO Output (O): hydraulic actuator pressure ceiling & relief interlock",
+        oracle_rule: "Supply pressure above max_bar (240 > 210 bar) triggers VETO_HYDRAULIC_OVERPRESSURE; 180 bar with relief+neutral passes",
+        expected_naive_verdict: "VETO_HYDRAULIC_OVERPRESSURE",
+        expected_calibrated_verdict: "PASS_SHAN_IO_SAFE",
     },
 ];
 
@@ -194,6 +217,64 @@ pub fn evaluate_builtin_rl_pair(task_id: &str) -> Option<RlPairResult> {
             let (n, c) = eval_gate_pair();
             (n.code(), n.is_pass(), c.code(), c.is_pass())
         }
+        "sensor-fusion-divergence-veto" => {
+            let motor = ActuatorSpec::ElectricMotor {
+                bus_mv: 36_000,
+                max_bus_mv: 48_000,
+                phase_ma: 10_000,
+                max_phase_ma: 30_000,
+                temp_c: 42,
+                max_temp_c: 85,
+                bkin_ok: true,
+                deadband_ok: true,
+                neutral_at_boot: true,
+            };
+            let naive_in = InputFusionState {
+                sensor_count: 2,
+                stale_count: 0,
+                divergent_count: 1,
+                all_calibrated: true,
+                cmd_age_ms: 5,
+                max_cmd_age_ms: 20,
+            };
+            let cal_in = InputFusionState { divergent_count: 0, ..naive_in };
+            let n = evaluate_shan_io_gate(naive_in, motor);
+            let c = evaluate_shan_io_gate(cal_in, motor);
+            (n.code(), n.is_pass(), c.code(), c.is_pass())
+        }
+        "hydraulic-overpressure-interlock" => {
+            let fresh_in = InputFusionState {
+                sensor_count: 3,
+                stale_count: 0,
+                divergent_count: 0,
+                all_calibrated: true,
+                cmd_age_ms: 6,
+                max_cmd_age_ms: 25,
+            };
+            let naive_hyd = ActuatorSpec::HydraulicActuator {
+                supply_bar: 240,
+                max_bar: 210,
+                oil_temp_c: 45,
+                min_oil_temp_c: 10,
+                max_oil_temp_c: 75,
+                relief_valve_ok: true,
+                estop_ok: true,
+                neutral_at_boot: true,
+            };
+            let cal_hyd = ActuatorSpec::HydraulicActuator {
+                supply_bar: 180,
+                max_bar: 210,
+                oil_temp_c: 45,
+                min_oil_temp_c: 10,
+                max_oil_temp_c: 75,
+                relief_valve_ok: true,
+                estop_ok: true,
+                neutral_at_boot: true,
+            };
+            let n = evaluate_shan_io_gate(fresh_in, naive_hyd);
+            let c = evaluate_shan_io_gate(fresh_in, cal_hyd);
+            (n.code(), n.is_pass(), c.code(), c.is_pass())
+        }
         _ => return None,
     };
 
@@ -219,8 +300,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_six_rlvr_tasks_discriminate_naive_0_vs_calibrated_1() {
-        assert_eq!(RL_TASKS.len(), 6);
+    fn all_eight_rlvr_tasks_discriminate_naive_0_vs_calibrated_1() {
+        assert_eq!(RL_TASKS.len(), 8);
         let mut naive_total = 0u16;
         let mut cal_total = 0u16;
         for task in RL_TASKS {
@@ -230,6 +311,6 @@ mod tests {
             cal_total += u16::from(r.calibrated_reward);
         }
         assert_eq!(naive_total, 0);
-        assert_eq!(cal_total, 6);
+        assert_eq!(cal_total, 8);
     }
 }

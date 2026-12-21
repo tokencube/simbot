@@ -18,6 +18,7 @@ mod ota_gate;
 mod pin_check;
 mod pio_probe;
 mod rl_env;
+mod shan_io;
 mod trust_vault;
 mod twin;
 mod vd_v1;
@@ -63,6 +64,7 @@ pub use pio_probe::{
 pub use rl_env::{
     RL_TASKS, RlDomain, RlPairResult, RlTaskSpec, evaluate_builtin_rl_pair, lookup_rl_task,
 };
+pub use shan_io::{ActuatorSpec, InputFusionState, ShanIoVerdict, evaluate_shan_io_gate};
 pub use trust_vault::{
     AGENT_AGY, AGENT_CLAUDE, AGENT_CODEX, AGENT_OTHER, AGENT_UNKNOWN, DecryptRequest,
     DecryptVerdict, DualAgentReceipt, DualTrustVerdict, EnvelopeMeta, TrustRole, UploadVerdict,

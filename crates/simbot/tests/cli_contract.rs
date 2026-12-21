@@ -193,18 +193,18 @@ fn rl_env_benchmark_and_step_verifiers_return_deterministic_rewards() {
     let dir = std::env::temp_dir().join(format!("simbot-cli-rlenv-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
 
-    // 1. --list returns 6 verifiable physical-compiler tasks
+    // 1. --list returns 8 verifiable physical-compiler tasks (wiring + PWM + I-fusion + O-hydraulic)
     let ls = Command::new(bin()).args(["rl-env", "--list"]).output().unwrap();
     assert_eq!(ls.status.code(), Some(0));
     let ls_j = parse_json(&String::from_utf8_lossy(&ls.stdout)).expect("list json");
-    assert_eq!(ls_j.get("task_count").and_then(JsonVal::as_f64), Some(6.0));
+    assert_eq!(ls_j.get("task_count").and_then(JsonVal::as_f64), Some(8.0));
 
-    // 2. --benchmark discriminates 0/6 naive vs 6/6 calibrated sharply
+    // 2. --benchmark discriminates 0/8 naive vs 8/8 calibrated sharply
     let bm = Command::new(bin()).args(["rl-env", "--benchmark"]).output().unwrap();
     assert_eq!(bm.status.code(), Some(0), "{}", String::from_utf8_lossy(&bm.stdout));
     let bm_j = parse_json(&String::from_utf8_lossy(&bm.stdout)).expect("bench json");
     assert_eq!(bm_j.get("naive_score").and_then(JsonVal::as_f64), Some(0.0));
-    assert_eq!(bm_j.get("calibrated_score").and_then(JsonVal::as_f64), Some(6.0));
+    assert_eq!(bm_j.get("calibrated_score").and_then(JsonVal::as_f64), Some(8.0));
     assert_eq!(bm_j.get("discriminator_sharp").and_then(JsonVal::as_bool), Some(true));
 
     // 3. Single-step RLVR evaluation on nrf54l15-1v8-bridge: naive 3.3V -> reward 0, 1.8V -> reward 1
