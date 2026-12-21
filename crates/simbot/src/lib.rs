@@ -19,6 +19,7 @@ pub mod pin_check;
 pub mod probe;
 pub mod pwm;
 pub mod rl_env;
+pub mod shan_io_cmd;
 pub mod tqk;
 #[doc(hidden)]
 pub mod self_update;

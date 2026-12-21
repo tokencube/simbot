@@ -80,7 +80,16 @@ pub use rl_env::{
     RL_TASKS, RlDomain, RlPairResult, RlTaskSpec, check_wiring_task_requirement,
     evaluate_builtin_rl_pair, lookup_rl_task,
 };
-pub use shan_io::{ActuatorSpec, InputFusionState, ShanIoVerdict, evaluate_shan_io_gate};
+pub use shan_io::{
+    ActuatorSpec, InputFusionState, SHAN_FAULT_ACTUATOR_NOT_NEUTRAL, SHAN_FAULT_ACTUATOR_OVERLOAD,
+    SHAN_FAULT_COMMAND_STALE, SHAN_FAULT_FUSION_DIVERGENCE,
+    SHAN_FAULT_HYDRAULIC_NO_RELIEF_OR_ESTOP, SHAN_FAULT_HYDRAULIC_OVERPRESSURE,
+    SHAN_FAULT_INPUT_STALE, SHAN_FAULT_MISSING_REQUIRED, SHAN_FAULT_MOTOR_DEADBAND_UNSAFE,
+    SHAN_FAULT_MOTOR_MISSING_BKIN, SHAN_FAULT_NO_SENSORS, SHAN_FAULT_PNEUMATIC_INTERLOCK_UNSAFE,
+    SHAN_FAULT_PNEUMATIC_OVERPRESSURE, SHAN_FAULT_PNEUMATIC_RESIDUAL_UNKNOWN,
+    SHAN_FAULT_TABLE, SHAN_FAULT_THERMAL_LIMIT, SHAN_FAULT_UNCALIBRATED, ShanIoFullReport,
+    ShanIoVerdict, evaluate_shan_io_full, evaluate_shan_io_gate,
+};
 pub use tqk::{TQK_REQUIREMENT_COUNT, TqkCheckResult, TqkReport, run_tqk_self_qualification};
 pub use trust_vault::{
     AGENT_AGY, AGENT_CLAUDE, AGENT_CODEX, AGENT_OTHER, AGENT_UNKNOWN, DecryptRequest,

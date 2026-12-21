@@ -9,7 +9,7 @@ use simbot_core::{decode_vd_v1_sketch, parse_hex_into};
 
 use crate::json_mini::JsonVal;
 use crate::style;
-use crate::{adb, mcap, mcp, mesh_token, net, pack, pin_check, probe, pwm, rl_env, self_update, tqk, trust, twin, ui, usb, zmail};
+use crate::{adb, mcap, mcp, mesh_token, net, pack, pin_check, probe, pwm, rl_env, self_update, shan_io_cmd, tqk, trust, twin, ui, usb, zmail};
 
 /// One public command.
 #[derive(Debug, Clone, Copy)]
@@ -52,9 +52,14 @@ pub const COMMANDS: &[Cmd] = &[
         summary: "Deterministic RLVR physical-compiler environment (0/1 verifiable rewards from Rust, no LLM judge)",
     },
     Cmd {
+        name: "shan-io",
+        usage: "simbot shan-io [--mode motor|hydraulic|pneumatic] [OPTIONS] [--json]",
+        summary: "Unified Shan IO I->Gate->O concurrent multi-fault safety evaluator (motor, hydraulic, pneumatic)",
+    },
+    Cmd {
         name: "tqk",
         usage: "simbot tqk [--json] [--export receipt.json]",
-        summary: "ISO 26262-8 / DO-330 TQL-5 self-qualification runner verifying all 14 REQ-SAFE-* checks on live binary",
+        summary: "ISO 26262-8 / DO-330 TQL-5 self-qualification runner verifying all 15 REQ-SAFE-* checks on live binary",
     },
     Cmd {
         name: "vd-verify",
@@ -172,7 +177,7 @@ pub fn render_human_help(extra: &[Cmd]) -> String {
                 ("status", "Calm 1-screen Shan UI cockpit (hardware, ADB, Tailscale mesh, Token IO)"),
                 ("auto", "Auto-discover host OS, toolchains, USB, serial, ADB, mesh & next steps"),
                 ("ui", "Launch local offline /connect workbench & USB serial bridge"),
-                ("tqk", "Run ISO 26262-8 / DO-330 TQL-5 14-requirement self-qualification"),
+                ("tqk", "Run ISO 26262-8 / DO-330 TQL-5 15-requirement self-qualification"),
             ],
         ),
         (
@@ -188,7 +193,8 @@ pub fn render_human_help(extra: &[Cmd]) -> String {
             &[
                 ("pin-check", "Check board wiring against 16 built-in electrical safety tables"),
                 ("pwm-check", "Stream-check VCD/CSV gate-drive captures at 1 ps resolution"),
-                ("mcap-check", "Verify MCAP v0 framing, CRC-32, monotonic clock & dropouts"),
+                ("mcap-check", "Verify MCAP v0 framing, CRC-32, monotonic clock & per-channel dropouts"),
+                ("shan-io", "Evaluate unified Shan IO I->Gate->O concurrent faults (motor/hyd/pneu)"),
                 ("rl-env", "Deterministic RLVR physical-compiler environment (0/1 rewards)"),
                 ("twin-drift", "Compare live device observations against digital-twin bounds"),
                 ("vd-verify", "Decode and verify a 24-byte VD v1 wire frame (CRC-8)"),
@@ -333,6 +339,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
             Some("pin-check") => pin_check::print_pin_help(),
             Some("mcap-check") => mcap::print_mcap_help(),
             Some("rl-env") => rl_env::print_rl_env_help(),
+            Some("shan-io") => shan_io_cmd::print_shan_io_help(),
             Some("tqk") => tqk::print_tqk_help(),
             Some("twin-drift") => twin::print_twin_help(),
             Some("ui") => ui::print_ui_help(),
@@ -366,6 +373,7 @@ pub fn dispatch(args: &[String], extra: &[Cmd]) -> bool {
         "pin-check" => pin_check::cmd_pin_check(rest),
         "mcap-check" => mcap::cmd_mcap_check(rest),
         "rl-env" => rl_env::cmd_rl_env(rest),
+        "shan-io" => shan_io_cmd::cmd_shan_io(rest),
         "tqk" => tqk::cmd_tqk(rest),
         "vd-verify" => cmd_vd_verify(rest),
         "twin-drift" => twin::cmd_twin_drift(rest),

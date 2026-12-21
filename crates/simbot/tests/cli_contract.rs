@@ -12,9 +12,9 @@ fn bin() -> &'static str {
 #[test]
 fn all_subcommands_support_help_with_exit_zero() {
     for sub in [
-        "auto", "status", "tqk", "pwm-check", "pin-check", "mcap-check", "rl-env", "usb", "adb",
-        "probe", "mesh", "token", "zmail", "mcp", "pack", "completion", "twin-drift", "ui", "self",
-        "doctor",
+        "auto", "status", "tqk", "shan-io", "pwm-check", "pin-check", "mcap-check", "rl-env",
+        "usb", "adb", "probe", "mesh", "token", "zmail", "mcp", "pack", "completion",
+        "twin-drift", "ui", "self", "doctor",
     ] {
         let out = Command::new(bin()).args([sub, "--help"]).output().expect("exec");
         assert!(out.status.success(), "{sub} --help failed: {:?}", out.status);
@@ -32,8 +32,20 @@ fn version_and_list_boards_expose_sha256_and_all_four_boards() {
     assert_eq!(tqk.status.code(), Some(0), "{}", String::from_utf8_lossy(&tqk.stdout));
     let tj = parse_json(&String::from_utf8_lossy(&tqk.stdout)).expect("valid tqk json");
     assert_eq!(tj.get("ok").and_then(JsonVal::as_bool), Some(true));
-    assert_eq!(tj.get("passed_count").and_then(JsonVal::as_i64), Some(14));
-    assert_eq!(tj.get("total_count").and_then(JsonVal::as_i64), Some(14));
+    assert_eq!(tj.get("passed_count").and_then(JsonVal::as_i64), Some(15));
+    assert_eq!(tj.get("total_count").and_then(JsonVal::as_i64), Some(15));
+
+    // Concurrent dual-fault preservation in `simbot shan-io`
+    let shan = Command::new(bin())
+        .args(["shan-io", "--mode", "hydraulic", "--stale", "1", "--supply-bar", "240", "--max-bar", "210", "--json"])
+        .output()
+        .expect("exec");
+    assert_eq!(shan.status.code(), Some(1));
+    let sj = parse_json(&String::from_utf8_lossy(&shan.stdout)).expect("valid shan-io json");
+    assert_eq!(sj.get("primary_verdict").and_then(JsonVal::as_str), Some("VETO_INPUT_STALE"));
+    assert_eq!(sj.get("fault_count").and_then(JsonVal::as_i64), Some(2));
+    let af = sj.get("active_faults").and_then(JsonVal::as_arr).expect("active_faults");
+    assert_eq!(af.len(), 2);
     assert_eq!(
         tj.get("third_party_certification").and_then(JsonVal::as_str),
         Some("not_certified")

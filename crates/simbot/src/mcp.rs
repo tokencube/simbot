@@ -128,8 +128,21 @@ pub fn list_mcp_tools() -> JsonVal {
             ),
             tool_def(
                 "simbot_tqk_run",
-                "Run Simbot's 14-requirement ISO 26262-8 / DO-330 TQL-5 self-qualification suite on the live binary and return a SHA-256 bound receipt.",
+                "Run Simbot's 15-requirement ISO 26262-8 / DO-330 TQL-5 self-qualification suite on the live binary and return a SHA-256 bound receipt.",
                 vec![],
+                &[],
+            ),
+            tool_def(
+                "simbot_shan_io_check",
+                "Evaluate unified Shan IO I->Gate->O concurrent faults across motor, hydraulic, or pneumatic actuators without hiding secondary hazards.",
+                vec![
+                    ("mode", "string", "Actuator mode: motor, hydraulic, or pneumatic (default motor)"),
+                    ("stale_count", "number", "Stale sensor count (default 0)"),
+                    ("divergent_count", "number", "Divergent sensor pair count (default 0)"),
+                    ("supply_bar", "number", "Hydraulic/pneumatic supply pressure in bar (default 180 or 6)"),
+                    ("max_bar", "number", "Maximum safe pressure in bar (default 210 or 8)"),
+                    ("residual_pressure_known", "boolean", "Pneumatic residual chamber pressure verified (default true)"),
+                ],
                 &[],
             ),
         ]),
@@ -294,6 +307,56 @@ fn call_mcp_tool(name: &str, args: &JsonVal) -> (bool, String) {
             let (ok, j) = crate::tqk::build_tqk_json();
             (!ok, j.to_json_string())
         }
+        "simbot_shan_io_check" => {
+            let mode = args.get("mode").and_then(JsonVal::as_str).unwrap_or("motor");
+            let input = simbot_core::InputFusionState {
+                required_sensor_count: 2,
+                sensor_count: 2,
+                stale_count: args.get("stale_count").and_then(JsonVal::as_i64).unwrap_or(0).max(0) as u8,
+                divergent_count: args.get("divergent_count").and_then(JsonVal::as_i64).unwrap_or(0).max(0) as u8,
+                all_calibrated: true,
+                cmd_age_ms: 5,
+                max_cmd_age_ms: 20,
+            };
+            let act = match mode {
+                "hydraulic" => simbot_core::ActuatorSpec::HydraulicActuator {
+                    supply_bar: args.get("supply_bar").and_then(JsonVal::as_i64).unwrap_or(180).max(0) as u16,
+                    max_bar: args.get("max_bar").and_then(JsonVal::as_i64).unwrap_or(210).max(0) as u16,
+                    oil_temp_c: 42,
+                    min_oil_temp_c: 10,
+                    max_oil_temp_c: 75,
+                    relief_valve_ok: true,
+                    estop_ok: true,
+                    neutral_at_boot: true,
+                },
+                "pneumatic" => simbot_core::ActuatorSpec::PneumaticActuator {
+                    supply_bar: args.get("supply_bar").and_then(JsonVal::as_i64).unwrap_or(6).max(0) as u16,
+                    max_bar: args.get("max_bar").and_then(JsonVal::as_i64).unwrap_or(8).max(0) as u16,
+                    chamber_a_bar: 5,
+                    chamber_b_bar: 2,
+                    residual_pressure_known: args
+                        .get("residual_pressure_known")
+                        .and_then(JsonVal::as_bool)
+                        .unwrap_or(true),
+                    holding_device_ok: true,
+                    isolation_feedback_ok: true,
+                    repressurize_interlock_ok: true,
+                },
+                _ => simbot_core::ActuatorSpec::ElectricMotor {
+                    bus_mv: 24_000,
+                    max_bus_mv: 36_000,
+                    phase_ma: 8_000,
+                    max_phase_ma: 20_000,
+                    temp_c: 45,
+                    max_temp_c: 85,
+                    bkin_ok: true,
+                    deadband_ok: true,
+                    neutral_at_boot: true,
+                },
+            };
+            let rep = simbot_core::evaluate_shan_io_full(input, act);
+            (false, crate::shan_io_cmd::report_to_json(mode, rep).to_json_string())
+        }
         other => (true, format!("{{\"ok\":false,\"error\":\"unknown_mcp_tool:{other}\"}}")),
     }
 }
@@ -346,7 +409,7 @@ pub fn handle_mcp_request_line(line: &str) -> Option<String> {
                 "serverInfo".into(),
                 JsonVal::Obj(vec![
                     ("name".into(), JsonVal::Str("simbot".into())),
-                    ("version".into(), JsonVal::Str(env!("CARGO_PKG_VERSION").into())),
+                    ("version".into(), JsonVal::Str(crate::style::display_version().into())),
                 ]),
             ),
         ])),

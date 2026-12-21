@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read};
 use std::process;
@@ -14,12 +15,21 @@ use simbot_core::{
 
 use crate::json_mini::JsonVal;
 use crate::sha256::Sha256Hasher;
+use crate::style;
 
 const MAX_RECORD_BODY_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
+pub struct ChannelCheckOutcome {
+    pub channel_id: u16,
+    pub topic: String,
+    pub report: McapCheckReport,
+}
+
+#[derive(Debug, Clone)]
 pub struct McapStreamOutcome {
     pub report: McapCheckReport,
+    pub channels: Vec<ChannelCheckOutcome>,
     pub profile: String,
     pub library: String,
     pub bytes_processed: u64,
@@ -96,7 +106,65 @@ fn read_mcap_string(buf: &[u8], pos: &mut usize) -> Option<String> {
     Some(s)
 }
 
-fn parse_chunk_records(records: &[u8], stream: &mut McapCheckStream) {
+struct PerChannelTracker {
+    max_gap_ns: u64,
+    topics: BTreeMap<u16, String>,
+    streams: BTreeMap<u16, McapCheckStream>,
+}
+
+impl PerChannelTracker {
+    fn new(max_gap_ns: u64) -> Self {
+        Self {
+            max_gap_ns,
+            topics: BTreeMap::new(),
+            streams: BTreeMap::new(),
+        }
+    }
+
+    fn observe_channel_record(&mut self, body: &[u8]) {
+        // Channel: id(u16) + schema_id(u16) + topic(str) ...
+        if body.len() < 8 {
+            return;
+        }
+        let cid = u16::from_le_bytes(body[0..2].try_into().unwrap());
+        let mut pos = 4usize;
+        if let Some(topic) = read_mcap_string(body, &mut pos) {
+            self.topics.insert(cid, topic);
+        }
+        self.streams
+            .entry(cid)
+            .or_insert_with(|| McapCheckStream::new(self.max_gap_ns))
+            .observe_channel();
+    }
+
+    fn observe_message(&mut self, channel_id: u16, log_time_ns: u64) {
+        self.streams
+            .entry(channel_id)
+            .or_insert_with(|| McapCheckStream::new(self.max_gap_ns))
+            .observe_message(log_time_ns);
+    }
+
+    fn finish(self) -> Vec<ChannelCheckOutcome> {
+        self.streams
+            .into_iter()
+            .map(|(cid, st)| ChannelCheckOutcome {
+                channel_id: cid,
+                topic: self
+                    .topics
+                    .get(&cid)
+                    .cloned()
+                    .unwrap_or_else(|| format!("channel_{cid}")),
+                report: st.finish(),
+            })
+            .collect()
+    }
+}
+
+fn parse_chunk_records(
+    records: &[u8],
+    stream: &mut McapCheckStream,
+    per_ch: &mut PerChannelTracker,
+) {
     let mut pos = 0usize;
     while pos < records.len() {
         if pos + 9 > records.len() {
@@ -113,15 +181,20 @@ fn parse_chunk_records(records: &[u8], stream: &mut McapCheckStream) {
         let body = &records[pos..pos + len];
         pos += len;
         match op {
-            MCAP_OP_CHANNEL => stream.observe_channel(),
+            MCAP_OP_CHANNEL => {
+                stream.observe_channel();
+                per_ch.observe_channel_record(body);
+            }
             MCAP_OP_MESSAGE => {
                 // Message: channel_id(u16) + sequence(u32) + log_time(u64) + publish_time(u64) = 22 B
                 if body.len() < 22 {
                     stream.mark_bad_framing();
                     return;
                 }
+                let channel_id = u16::from_le_bytes(body[0..2].try_into().unwrap());
                 let log_time_ns = u64::from_le_bytes(body[6..14].try_into().unwrap());
                 stream.observe_message(log_time_ns);
+                per_ch.observe_message(channel_id, log_time_ns);
             }
             _ => {}
         }
@@ -133,7 +206,9 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
     let t0 = Instant::now();
     let hr = HasherReader::new(reader);
     let mut br = BufReader::with_capacity(64 * 1024, hr);
-    let mut stream = McapCheckStream::new(max_gap_ms.saturating_mul(1_000_000));
+    let max_gap_ns = max_gap_ms.saturating_mul(1_000_000);
+    let mut stream = McapCheckStream::new(max_gap_ns);
+    let mut per_ch = PerChannelTracker::new(max_gap_ns);
     let mut data_crc = StreamCrc32::new();
     let mut in_data_section = true;
     let mut saw_header = false;
@@ -149,6 +224,7 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
         let (bytes_processed, sha256) = br.into_inner().finish();
         return Ok(McapStreamOutcome {
             report: stream.finish(),
+            channels: Vec::new(),
             profile,
             library,
             bytes_processed,
@@ -224,13 +300,18 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
                 profile = read_mcap_string(&body, &mut pos).unwrap_or_default();
                 library = read_mcap_string(&body, &mut pos).unwrap_or_default();
             }
-            MCAP_OP_CHANNEL => stream.observe_channel(),
+            MCAP_OP_CHANNEL => {
+                stream.observe_channel();
+                per_ch.observe_channel_record(&body);
+            }
             MCAP_OP_MESSAGE => {
                 if body.len() < 22 {
                     stream.mark_bad_framing();
                 } else {
+                    let channel_id = u16::from_le_bytes(body[0..2].try_into().unwrap());
                     let log_time_ns = u64::from_le_bytes(body[6..14].try_into().unwrap());
                     stream.observe_message(log_time_ns);
+                    per_ch.observe_message(channel_id, log_time_ns);
                 }
             }
             MCAP_OP_CHUNK => {
@@ -257,7 +338,7 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
                                     stream.mark_crc_mismatch();
                                 }
                             }
-                            parse_chunk_records(inner, &mut stream);
+                            parse_chunk_records(inner, &mut stream, &mut per_ch);
                         } else {
                             unsupported_compressed_chunks =
                                 unsupported_compressed_chunks.saturating_add(1);
@@ -292,6 +373,7 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
     let (bytes_processed, sha256) = br.into_inner().finish();
     Ok(McapStreamOutcome {
         report: stream.finish(),
+        channels: per_ch.finish(),
         profile,
         library,
         bytes_processed,
@@ -300,8 +382,48 @@ pub fn stream_check_mcap<R: Read>(reader: R, max_gap_ms: u64) -> Result<McapStre
     })
 }
 
+pub fn per_channel_veto_count(outcome: &McapStreamOutcome) -> usize {
+    outcome
+        .channels
+        .iter()
+        .filter(|c| c.report.message_count > 0 && !c.report.verdict.is_pass())
+        .count()
+}
+
 pub fn report_json(outcome: &McapStreamOutcome) -> JsonVal {
     let r = &outcome.report;
+    let ch_vetos = per_channel_veto_count(outcome);
+    let ch_detail: Vec<JsonVal> = outcome
+        .channels
+        .iter()
+        .map(|c| {
+            JsonVal::Obj(vec![
+                ("channel_id".into(), JsonVal::Num(f64::from(c.channel_id))),
+                ("topic".into(), JsonVal::Str(c.topic.clone())),
+                ("messages".into(), JsonVal::U64(c.report.message_count)),
+                ("max_gap_ns".into(), JsonVal::U64(c.report.max_gap_ns)),
+                (
+                    "clock_rollbacks".into(),
+                    JsonVal::Num(f64::from(c.report.clock_rollbacks)),
+                ),
+                ("verdict".into(), JsonVal::Str(c.report.verdict.code().into())),
+                (
+                    "first_violation_time_ns".into(),
+                    c.report
+                        .first_violation_time_ns
+                        .map(JsonVal::U64)
+                        .unwrap_or(JsonVal::Null),
+                ),
+                (
+                    "first_violation_time_ns_str".into(),
+                    c.report
+                        .first_violation_time_ns
+                        .map(|v| JsonVal::Str(v.to_string()))
+                        .unwrap_or(JsonVal::Null),
+                ),
+            ])
+        })
+        .collect();
     JsonVal::Obj(vec![
         ("ok".into(), JsonVal::Bool(r.verdict.is_pass())),
         ("schema".into(), JsonVal::Str("simbot-mcap-check/1".into())),
@@ -310,6 +432,8 @@ pub fn report_json(outcome: &McapStreamOutcome) -> JsonVal {
         ("library".into(), JsonVal::Str(outcome.library.clone())),
         ("messages".into(), JsonVal::U64(r.message_count)),
         ("channels".into(), JsonVal::Num(f64::from(r.channel_count))),
+        ("per_channel_veto_count".into(), JsonVal::Num(ch_vetos as f64)),
+        ("channels_detail".into(), JsonVal::Arr(ch_detail)),
         ("min_log_time_ns".into(), JsonVal::U64(r.min_log_time_ns)),
         ("max_log_time_ns".into(), JsonVal::U64(r.max_log_time_ns)),
         ("min_log_time_ns_str".into(), JsonVal::Str(r.min_log_time_ns.to_string())),
@@ -364,13 +488,19 @@ fn fail_input(err: &str) -> ! {
 
 pub fn print_mcap_help() {
     println!(
-        "Usage: simbot mcap-check <recording.mcap> [--max-gap-ms MS]\n\
+        "{} {} {}\n\
          \n\
-         Exit codes: 0 = PASS, 1 = VETO or HOLD (bad CRC, timestamp rollback, gap), 2 = bad input."
+         Stream-check an MCAP v0 file for framing, IEEE CRC-32, monotonic clock, and per-channel gaps.\n\
+         Pass --per-channel to also fail (exit 1) if any individual topic drops out behind faster topics.\n\
+         Pass --human for uv-style colored output.\n\
+         Exit codes: 0 = PASS, 1 = VETO or HOLD (bad CRC, timestamp rollback, gap), 2 = bad input.",
+        style::heading("Usage:"),
+        style::cmd("simbot mcap-check"),
+        style::opt("<recording.mcap> [--max-gap-ms MS] [--per-channel] [--human]")
     );
 }
 
-/// `simbot mcap-check <file.mcap> [--max-gap-ms 50]`. Exit 0 = pass, 1 = veto/hold, 2 = bad input.
+/// `simbot mcap-check <file.mcap> [--max-gap-ms 50] [--per-channel] [--human]`.
 pub fn cmd_mcap_check(args: &[String]) {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print_mcap_help();
@@ -378,6 +508,8 @@ pub fn cmd_mcap_check(args: &[String]) {
     }
     let mut path: Option<&str> = None;
     let mut max_gap_ms: u64 = 0;
+    let mut per_channel = false;
+    let mut human = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -389,6 +521,8 @@ pub fn cmd_mcap_check(args: &[String]) {
                 i += 2;
                 continue;
             }
+            "--per-channel" => per_channel = true,
+            "--human" => human = true,
             "--json" => {}
             f if f.starts_with("--") => fail_input(&format!("unknown_flag:{f}")),
             p => {
@@ -401,12 +535,52 @@ pub fn cmd_mcap_check(args: &[String]) {
         i += 1;
     }
     let Some(path) = path else {
-        fail_input("usage: simbot mcap-check <recording.mcap> [--max-gap-ms MS]");
+        fail_input("usage: simbot mcap-check <recording.mcap> [--max-gap-ms MS] [--per-channel]");
     };
     let file = File::open(path).unwrap_or_else(|e| fail_input(&format!("read_failed:{path}:{e}")));
     let outcome = stream_check_mcap(file, max_gap_ms).unwrap_or_else(|e| fail_input(&e));
-    println!("{}", report_json(&outcome).to_json_string());
-    if !outcome.report.verdict.is_pass() {
+    let ch_vetos = per_channel_veto_count(&outcome);
+    let overall_ok = outcome.report.verdict.is_pass() && (!per_channel || ch_vetos == 0);
+    if human {
+        let badge = if overall_ok {
+            style::ok(&format!("✓ {}", outcome.report.verdict.code()))
+        } else {
+            style::err(&format!("✗ {}", outcome.report.verdict.code()))
+        };
+        println!(
+            "{}  {}  {}",
+            style::bold("simbot mcap-check"),
+            badge,
+            style::dim(&format!(
+                "{} msg(s) · {} ch · max_gap={} ms",
+                outcome.report.message_count,
+                outcome.report.channel_count,
+                outcome.report.max_gap_ns / 1_000_000
+            ))
+        );
+        for c in &outcome.channels {
+            let mark = if c.report.verdict.is_pass() {
+                style::ok("✓")
+            } else {
+                style::err("✗")
+            };
+            println!(
+                "  {mark} {} {}  {} msg(s)  max_gap={} ms  {}",
+                style::cmd(&format!("ch#{}", c.channel_id)),
+                style::bold(&c.topic),
+                c.report.message_count,
+                c.report.max_gap_ns / 1_000_000,
+                if c.report.verdict.is_pass() {
+                    style::ok(c.report.verdict.code())
+                } else {
+                    style::err(c.report.verdict.code())
+                }
+            );
+        }
+    } else {
+        println!("{}", report_json(&outcome).to_json_string());
+    }
+    if !overall_ok {
         process::exit(1);
     }
 }
@@ -534,5 +708,65 @@ mod tests {
             err.starts_with("mcap_unsupported_compression:zstd:uninspected_chunks=1"),
             "unexpected err: {err}"
         );
+    }
+
+    #[test]
+    fn per_channel_tracker_catches_40ms_imu_dropout_masked_by_10ms_wheel_topic() {
+        // Regression from 424db58 (`ramp` vs `topic_gap`): global max gap is 10 ms (PASS),
+        // while `/imu` (ch 1) has a 40 ms gap (120 ms -> 160 ms) exceeding the 25 ms limit!
+        let mut out = Vec::new();
+        out.extend_from_slice(&MCAP_MAGIC);
+        let mut hdr = Vec::new();
+        hdr.extend_from_slice(&4u32.to_le_bytes());
+        hdr.extend_from_slice(b"ros2");
+        hdr.extend_from_slice(&6u32.to_le_bytes());
+        hdr.extend_from_slice(b"simbot");
+        push_rec(&mut out, MCAP_OP_HEADER, &hdr);
+
+        for (cid, topic) in [(1u16, "/imu"), (2u16, "/wheel")] {
+            let mut ch = Vec::new();
+            ch.extend_from_slice(&cid.to_le_bytes());
+            ch.extend_from_slice(&0u16.to_le_bytes());
+            ch.extend_from_slice(&(topic.len() as u32).to_le_bytes());
+            ch.extend_from_slice(topic.as_bytes());
+            ch.extend_from_slice(&3u32.to_le_bytes());
+            ch.extend_from_slice(b"cdr");
+            ch.extend_from_slice(&0u32.to_le_bytes());
+            push_rec(&mut out, MCAP_OP_CHANNEL, &ch);
+        }
+
+        // 10 ms global cadence, but /imu drops its 140 ms frame (replaced by /wheel) -> 40 ms gap on /imu
+        let events: &[(u16, u64)] = &[
+            (1, 100_000_000),
+            (2, 110_000_000),
+            (1, 120_000_000),
+            (2, 130_000_000),
+            (2, 140_000_000),
+            (2, 150_000_000),
+            (1, 160_000_000),
+        ];
+        for (seq, &(cid, t)) in events.iter().enumerate() {
+            let mut msg = Vec::new();
+            msg.extend_from_slice(&cid.to_le_bytes());
+            msg.extend_from_slice(&(seq as u32).to_le_bytes());
+            msg.extend_from_slice(&t.to_le_bytes());
+            msg.extend_from_slice(&t.to_le_bytes());
+            msg.extend_from_slice(b"x");
+            push_rec(&mut out, MCAP_OP_MESSAGE, &msg);
+        }
+        let crc = crc32_ieee(&out);
+        push_rec(&mut out, MCAP_OP_DATA_END, &crc.to_le_bytes());
+        push_rec(&mut out, MCAP_OP_FOOTER, &[0u8; 20]);
+        out.extend_from_slice(&MCAP_MAGIC);
+
+        let res = stream_check_mcap(out.as_slice(), 25).unwrap();
+        assert_eq!(res.report.verdict, McapCheckVerdict::PassValidMcap);
+        assert_eq!(res.report.max_gap_ns, 10_000_000);
+        assert_eq!(per_channel_veto_count(&res), 1);
+        let imu = res.channels.iter().find(|c| c.topic == "/imu").unwrap();
+        assert_eq!(imu.report.verdict, McapCheckVerdict::VetoFrameGapExceeded);
+        assert_eq!(imu.report.max_gap_ns, 40_000_000);
+        let wheel = res.channels.iter().find(|c| c.topic == "/wheel").unwrap();
+        assert_eq!(wheel.report.verdict, McapCheckVerdict::PassValidMcap);
     }
 }

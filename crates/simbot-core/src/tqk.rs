@@ -17,10 +17,14 @@ use crate::pio_probe::{
 };
 use crate::probe_safety::{Stm32Tim1Verdict, evaluate_stm32_tim1_registers};
 use crate::rl_env::{RL_TASKS, check_wiring_task_requirement, evaluate_builtin_rl_pair};
-use crate::shan_io::{ActuatorSpec, InputFusionState, ShanIoVerdict, evaluate_shan_io_gate};
+use crate::shan_io::{
+    ActuatorSpec, InputFusionState, SHAN_FAULT_HYDRAULIC_OVERPRESSURE, SHAN_FAULT_INPUT_STALE,
+    SHAN_FAULT_PNEUMATIC_RESIDUAL_UNKNOWN, ShanIoVerdict, evaluate_shan_io_full,
+    evaluate_shan_io_gate,
+};
 use crate::usb_atlas::{TypecPdContract, TypecPdVerdict, evaluate_typec_pd_contract};
 
-pub const TQK_REQUIREMENT_COUNT: usize = 14;
+pub const TQK_REQUIREMENT_COUNT: usize = 15;
 
 /// 单条安全需求的自检结果（零堆分配）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -302,6 +306,38 @@ pub fn run_tqk_self_qualification() -> TqkReport {
     let r14_pos = rl_sharp;
     let r14_neg = check_wiring_task_requirement("nrf54l15-1v8-bridge", false, &hack_i2c).is_err();
 
+    // REQ-SAFE-015: Multi-fault concurrent bitmask & pneumatic residual-pressure veto
+    let mut fusion_stale = fusion_ok;
+    fusion_stale.stale_count = 1;
+    let dual_rep = evaluate_shan_io_full(fusion_stale, hyd_over);
+    let pneu_ok = ActuatorSpec::PneumaticActuator {
+        supply_bar: 6,
+        max_bar: 8,
+        chamber_a_bar: 5,
+        chamber_b_bar: 2,
+        residual_pressure_known: true,
+        holding_device_ok: true,
+        isolation_feedback_ok: true,
+        repressurize_interlock_ok: true,
+    };
+    let pneu_bad = ActuatorSpec::PneumaticActuator {
+        supply_bar: 6,
+        max_bar: 8,
+        chamber_a_bar: 5,
+        chamber_b_bar: 2,
+        residual_pressure_known: false,
+        holding_device_ok: false,
+        isolation_feedback_ok: true,
+        repressurize_interlock_ok: true,
+    };
+    let r15_pos = evaluate_shan_io_full(fusion_ok, pneu_ok).is_pass();
+    let r15_neg = dual_rep.fault_count == 2
+        && (dual_rep.fault_mask & SHAN_FAULT_INPUT_STALE) != 0
+        && (dual_rep.fault_mask & SHAN_FAULT_HYDRAULIC_OVERPRESSURE) != 0
+        && (evaluate_shan_io_full(fusion_ok, pneu_bad).fault_mask
+            & SHAN_FAULT_PNEUMATIC_RESIDUAL_UNKNOWN)
+            != 0;
+
     let results = [
         TqkCheckResult::new("REQ-SAFE-001", "power_stage_pwm", "Shoot-through overlap veto", r01_pos, r01_neg),
         TqkCheckResult::new("REQ-SAFE-002", "power_stage_pwm", "Deadband below minimum veto", r02_pos, r02_neg),
@@ -317,6 +353,7 @@ pub fn run_tqk_self_qualification() -> TqkReport {
         TqkCheckResult::new("REQ-SAFE-012", "adb_transport", "ADB shell write/chaining veto", r12_pos, r12_neg),
         TqkCheckResult::new("REQ-SAFE-013", "telemetry_mcap", "MCAP clock rollback veto", r13_pos, r13_neg),
         TqkCheckResult::new("REQ-SAFE-014", "rlvr_integrity", "RLVR 0/8 vs 8/8 & anti-reward-hacking", r14_pos, r14_neg),
+        TqkCheckResult::new("REQ-SAFE-015", "multi_fault_pneumatic", "Concurrent dual-fault & pneumatic residual veto", r15_pos, r15_neg),
     ];
 
     let mut passed_count = 0usize;
@@ -341,10 +378,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_fourteen_tqk_requirements_pass_deterministically() {
+    fn all_fifteen_tqk_requirements_pass_deterministically() {
         let rep = run_tqk_self_qualification();
-        assert_eq!(rep.total_count, 14);
-        assert_eq!(rep.passed_count, 14);
+        assert_eq!(rep.total_count, TQK_REQUIREMENT_COUNT);
+        assert_eq!(rep.passed_count, TQK_REQUIREMENT_COUNT);
         assert!(rep.all_passed);
         for r in rep.results {
             assert!(r.passed, "failed {}: {}", r.req_id, r.title);

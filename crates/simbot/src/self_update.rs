@@ -351,10 +351,44 @@ pub fn cmd_self(args: &[String]) {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o755));
     }
-    if let Err(e) = fs::rename(&tmp_path, &exe_path) {
+
+    // If installed via install.sh symlink (`~/.local/bin/simbot -> .datazero-simbot/simbot-<ver>-<sha>`),
+    // stage into a freshly versioned target filename and atomically re-point the symlink so filenames stay honest.
+    let mut final_path = exe_path.clone();
+    let in_store = parent
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| n == ".datazero-simbot")
+        .unwrap_or(false);
+    if in_store {
+        let versioned_name = format!("simbot-{latest_version}-{actual_sha}");
+        let versioned_path = parent.join(&versioned_name);
+        if let Err(e) = fs::rename(&tmp_path, &versioned_path) {
+            let _ = fs::remove_file(&tmp_path);
+            emit_error(1, &format!("atomic_replace_failed:{e}"), &[]);
+        }
+        #[cfg(unix)]
+        if let Some(bin_dir) = parent.parent() {
+            let link_path = bin_dir.join("simbot");
+            let tmp_link = bin_dir.join(format!(".simbot-link-{}.tmp", process::id()));
+            let rel_target = PathBuf::from(".datazero-simbot").join(&versioned_name);
+            let _ = fs::remove_file(&tmp_link);
+            if std::os::unix::fs::symlink(&rel_target, &tmp_link).is_ok()
+                && fs::rename(&tmp_link, &link_path).is_ok()
+            {
+                final_path = versioned_path;
+            } else {
+                let _ = fs::remove_file(&tmp_link);
+                final_path = versioned_path;
+            }
+        } else {
+            final_path = versioned_path;
+        }
+    } else if let Err(e) = fs::rename(&tmp_path, &exe_path) {
         let _ = fs::remove_file(&tmp_path);
         emit_error(1, &format!("atomic_replace_failed:{e}"), &[]);
     }
+
     let out = JsonVal::Obj(vec![
         ("ok".into(), JsonVal::Bool(true)),
         ("schema".into(), JsonVal::Str("simbot-self-update/1".into())),
@@ -364,7 +398,7 @@ pub fn cmd_self(args: &[String]) {
         ("sha256".into(), JsonVal::Str(actual_sha)),
         ("signature_verified".into(), JsonVal::Bool(true)),
         ("pubkey_fingerprint".into(), JsonVal::Str(PINNED_RELEASE_FINGERPRINT.into())),
-        ("path".into(), JsonVal::Str(exe_path.display().to_string())),
+        ("path".into(), JsonVal::Str(final_path.display().to_string())),
     ]);
     println!("{}", out.to_json_string());
 }
