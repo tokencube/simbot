@@ -1,28 +1,44 @@
 name: "Simbot Hardware Preflight"
-description: "Run offline zero-dependency hardware safety checks (pwm-check, pin-check, mcap-check, twin-drift) in CI."
+description: "Run offline hardware preflight checks (pwm-check, pin-check, mcap-check, twin-drift) in CI."
 inputs:
   command:
     description: "Subcommand to run (pwm-check | pin-check | mcap-check | twin-drift)"
     required: true
   args:
-    description: "Arguments passed directly to simbot <command>"
+    description: "Arguments passed to simbot <command> (POSIX shell-quoted tokens, no shell expansion)"
     required: true
-  ref:
-    description: "Git ref of tokencube/simbot to build when simbot is not already installed"
-    required: false
-    default: "main"
 runs:
   using: "composite"
   steps:
-    - name: Install simbot CLI if absent
+    - name: Build pinned simbot CLI from action checkout
       shell: bash
+      env:
+        SIMBOT_ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        if ! command -v simbot >/dev/null 2>&1; then
-          cargo install --locked --git https://github.com/tokencube/simbot --branch "${{ inputs.ref }}" simbot
+        BIN="$SIMBOT_ACTION_PATH/target/release/simbot"
+        if [ ! -x "$BIN" ]; then
+          cargo build --release --locked --manifest-path "$SIMBOT_ACTION_PATH/Cargo.toml" --bin simbot
         fi
     - name: Run simbot preflight check
       shell: bash
+      env:
+        SIMBOT_ACTION_PATH: ${{ github.action_path }}
+        SIMBOT_CMD: ${{ inputs.command }}
+        SIMBOT_ARGS: ${{ inputs.args }}
       run: |
         set -euo pipefail
-        simbot "${{ inputs.command }}" ${{ inputs.args }}
+        case "$SIMBOT_CMD" in
+          pwm-check|pin-check|mcap-check|twin-drift) ;;
+          *)
+            echo "::error::Unsupported simbot command: $SIMBOT_CMD"
+            exit 2
+            ;;
+        esac
+        python3 - <<'PY'
+        import os, shlex, subprocess, sys
+        bin_path = os.path.join(os.environ["SIMBOT_ACTION_PATH"], "target", "release", "simbot")
+        cmd = os.environ["SIMBOT_CMD"]
+        argv = [bin_path, cmd, *shlex.split(os.environ["SIMBOT_ARGS"])]
+        raise SystemExit(subprocess.run(argv, check=False).returncode)
+        PY

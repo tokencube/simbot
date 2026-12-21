@@ -15,7 +15,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo check -p simbot-core --no-default-features --locked
       - run: cargo package -p simbot-core --allow-dirty --locked
-      - run: cargo package -p simbot --list --allow-dirty --locked | grep -q 'assets/connect/index.html'
+      - name: Verify embedded /connect assets in simbot package list
+        shell: bash
+        run: cargo package -p simbot --list --allow-dirty --locked | grep -qE 'assets[/\\]connect[/\\]index\.html'
   dogfood-action:
     runs-on: ubuntu-latest
     steps:
